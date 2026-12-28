@@ -8,7 +8,7 @@ A night motorway racer built twice: in JavaScript and in Blood, compiled to WebA
 
 ## Jugar / Play
 
-Abrí `web/index.html` en el navegador (necesita WebGL2). / Open `web/index.html` in a browser (needs WebGL2).
+**https://a-fondo-three.vercel.app** (necesita WebGL2 / needs WebGL2)
 
 `1` a `4` elegir auto, flechas o WASD, `Shift` nitro, frenar y doblar para derrapar, `P` pausa. También anda con joystick y en pantallas táctiles.
 

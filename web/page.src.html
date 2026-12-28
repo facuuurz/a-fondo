@@ -87,7 +87,7 @@ __SIGNS__
 <script>
 'use strict';
 {
-const WASM='__WASM__',ART='__ART__',FACT=__FACT__,SITE='';
+const WASM='__WASM__',ART='__ART__',FACT=__FACT__,SITE='https://a-fondo-three.vercel.app';
 const unzip=async(b)=>new Response(new Blob([Uint8Array.from(atob(b),(c)=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 const $=(i)=>document.getElementById(i),store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('afondo-'+k);localStorage.setItem('afondo-'+k,v)}catch{return null}};
 const coarse=matchMedia('(pointer:coarse)').matches;
