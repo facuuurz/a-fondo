@@ -1,0 +1,377 @@
+/// What the page draws: camera, cars, lights and scenery, written straight into its buffer.
+namespace af
+
+fn inst(mut o: [f32], m: u64, x: f32, y: f32, d: f32, yaw: f32, sx: f32, sy: f32, sz: f32, seed: f32, r: f32, g: f32, b: f32, flag: f32, pitch: f32, roll: f32) {
+    let n: u64 = o[64 + m].to_u64()
+    if n >= CAP { return }
+    o[64 + m] = (n + 1).to_f32()
+    let q: u64 = IO + (m * CAP + n) * ISZ
+    o[q] = x
+    o[q + 1] = y
+    o[q + 2] = d
+    o[q + 3] = yaw
+    o[q + 4] = sx
+    o[q + 5] = sy
+    o[q + 6] = sz
+    o[q + 7] = seed
+    o[q + 8] = r
+    o[q + 9] = g
+    o[q + 10] = b
+    o[q + 11] = flag
+    o[q + 12] = pitch
+    o[q + 13] = roll
+    o[q + 14] = 0.0
+    o[q + 15] = 0.0
+}
+
+fn glow(mut o: [f32], x: f32, y: f32, d: f32, size: f32, r: f32, g: f32, b: f32, kind: f32) {
+    if o[63] >= GCAP { return }
+    let q: u64 = GO + o[63].to_u64() * GSZ
+    o[63] += 1.0
+    o[q] = x
+    o[q + 1] = y
+    o[q + 2] = d
+    o[q + 3] = size
+    o[q + 4] = r
+    o[q + 5] = g
+    o[q + 6] = b
+    o[q + 7] = kind
+}
+
+/// Body plus wheels.
+fn car(mut o: [f32], kind: u64, x: f32, d: f32, yaw: f32, seed: f32, col: (f32, f32, f32), brake: f32, spin: f32, steer: f32, pitch: f32, roll: f32) {
+    inst(mut o, kind, x, 0.0, d, yaw, 1.0, 1.0, 1.0, seed, col.0, col.1, col.2, brake, pitch, roll)
+    if d > 150.0 || d < -30.0 { return }
+    let c: f32 = std.f32.cos(yaw)
+    let n: f32 = std.f32.sin(yaw)
+    let wx: f32 = if kind == 4 { 1.05 } else if kind == 0 { 0.912 } else { HALFW[kind] - 0.14 }
+    let wr: f32 = if kind == 0 { 1.05 } else if kind == 2 { 1.1 } else if kind == 4 { 1.45 } else { 0.98 }
+    let f: f32 = if kind == 0 { 1.158 } else if kind == 1 { 1.4 } else if kind == 2 { 1.38 } else if kind == 3 { 1.65 } else { 4.3 }
+    let k: f32 = if kind == 0 { -1.445 } else if kind == 1 { -1.38 } else if kind == 2 { -1.35 } else if kind == 3 { -1.6 } else { -3.9 }
+    for i: u64 in 0..(if kind == 4 { 6 } else { 4 }) {
+        let sd: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+        let z: f32 = if i < 2 { k } else if i < 4 { f } else { k + 1.25 }
+        inst(mut o, 5, x + c * sd * wx + n * z, 0.34 * wr, d - n * sd * wx + c * z, yaw + (if i > 1 && i < 4 { steer } else { 0.0 }) + (if sd < 0.0 { 3.14159265 } else { 0.0 }), if kind == 4 { 1.6 } else { 1.05 }, wr, wr, spin * sd, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+fn tails(mut o: [f32], kind: u64, x: f32, d: f32, yaw: f32, brake: f32) {
+    let c: f32 = std.f32.cos(yaw)
+    let n: f32 = std.f32.sin(yaw)
+    if c < 0.2 { return }
+    let l: f32 = 0.0 - HALFL[kind]
+    let w: f32 = HALFW[kind] * (if kind == 4 { 0.8 } else if kind == 0 { 0.5 } else { 0.76 })
+    let y: f32 = if kind == 0 { 0.885 } else if kind == 1 { 0.88 } else if kind == 4 { 0.95 } else { 1.05 }
+    let p: f32 = if brake > 0.0 { 2.6 } else { 0.8 }
+    glow(mut o, x - c * w + n * l, y, d + n * w + c * l - 0.06, 0.62 + brake * 0.3, p, p * 0.05, p * 0.03, 0.0)
+    glow(mut o, x + c * w + n * l, y, d - n * w + c * l - 0.06, 0.62 + brake * 0.3, p, p * 0.05, p * 0.03, 0.0)
+}
+
+fn paint(h: f32, k: u64) -> (f32, f32, f32) {
+    if k == 4 { return if h < 0.5 { (0.75, 0.75, 0.72) } else if h < 0.75 { (0.12, 0.2, 0.42) } else { (0.5, 0.1, 0.07) } }
+    if h < 0.26 { return (0.72, 0.73, 0.74) }
+    if h < 0.48 { return (0.3, 0.31, 0.33) }
+    if h < 0.68 { return (0.018, 0.019, 0.022) }
+    if h < 0.78 { return (0.36, 0.018, 0.022) }
+    if h < 0.9 { return (0.03, 0.08, 0.22) }
+    if h < 0.95 { (0.55, 0.36, 0.03) } else { (0.05, 0.14, 0.1) }
+}
+
+pub fn Core.render(c: Core, aspect: f32, mut o: [f32]) {
+    for i in 0..IO { o[i] = 0.0 }
+    let night: f32 = clamp(0.12 + c.s[DUSK] * 1.05, 0.0, 1.0)
+    let px: f32 = c.s[PX]
+    let v: f32 = c.s[V]
+    let t: f32 = c.s[T]
+    // Traffic, both ways.
+    for i in 0..NT {
+        let q: u64 = TO + i * TSZ
+        let d: f32 = c.s[q + 1]
+        if d <= 620.0 && d >= -60.0 {
+            let x: f32 = c.s[q]
+            let k: u64 = c.s[q + 6].to_u64()
+            let h: f32 = c.s[q + 7]
+            let br: f32 = if c.s[q + 9] < -1.2 || c.s[q + 10] > 0.0 { 1.0 } else { 0.0 }
+            car(mut o, k, x, d, c.s[q + 8], h, paint(h, k), br, c.s[WHEEL] * 0.5 + i.to_f32(), 0.0, 0.0, 0.0)
+            tails(mut o, k, x, d, c.s[q + 8], br)
+            let turn: f32 = LANES[c.s[q + 4].to_u64()] - x
+            if abs(turn) > 0.35 && c.s[q + 10] == 0.0 && frac(t * 1.6) < 0.5 {
+                glow(mut o, x + (if turn < 0.0 { -1.0 } else { 1.0 }) * HALFW[k] * 0.95, 0.85, d - HALFL[k] - 0.05, 0.6, 2.4, 1.1, 0.1, 0.0)
+            }
+            if d < 90.0 && d > -10.0 && c.s[q + 2] > 15.0 {
+                for j: i32 in 0..2 {
+                    let e: f32 = frac(t * 2.1 + j.to_f32() * 0.5 + h)
+                    let a: f32 = 0.03 * (1.0 - e)
+                    glow(mut o, x + (j * 2 - 1).to_f32() * 0.7, 0.3 + e * 0.7, d - HALFL[k] - e * 6.0, 0.8 + e * 2.2, a, a, a * 1.1666667, 2.0)
+                }
+            }
+        }
+    }
+    for i in 0..NO {
+        let q: u64 = OO + i * OSZ
+        let d: f32 = c.s[q + 1]
+        if d <= 780.0 {
+            let x: f32 = c.s[q]
+            let k: u64 = c.s[q + 3].to_u64()
+            car(mut o, k, x, d, 3.14159265, c.s[q + 4], paint(c.s[q + 4], k), 0.0, c.s[WHEEL] + i.to_f32(), 0.0, 0.0, 0.0)
+            let w: f32 = HALFW[k] * 0.72
+            let y: f32 = if k == 4 { 1.0 } else { 0.68 }
+            let p: f32 = 2.2 + night * 1.6
+            glow(mut o, x - w, y, d - HALFL[k] - 0.1, 1.5, p, p * 0.93, p * 0.8, 0.0)
+            glow(mut o, x + w, y, d - HALFL[k] - 0.1, 1.5, p, p * 0.93, p * 0.8, 0.0)
+        }
+    }
+    let cop: f32 = -1.0
+    for i in 0..NC {
+        let q: u64 = CO + i * CSZ
+        let at: u64 = 100 + i * 4
+        o[at + 2] = 0.0
+        if c.s[q] != 0.0 {
+            let x: f32 = c.s[q + 1]
+            let d: f32 = c.s[q + 2]
+            let y: f32 = c.s[q + 4]
+            let f: f32 = if frac(t * 3.2 + i.to_f32() * 0.5) < 0.5 { 1.0 } else { 0.0 }
+            car(mut o, 0, x, d, y, 2.0 + f, (0.03, 0.05, 0.12), 0.0, c.s[WHEEL] + i.to_f32(), 0.0, 0.0, 0.0)
+            tails(mut o, 0, x, d, y, 0.0)
+            glow(mut o, x - 0.36, 1.16, d - 0.3, 1.6, f * 7.0, 0.1, 0.1, 0.0)
+            glow(mut o, x + 0.36, 1.16, d - 0.3, 1.6, 0.1, 0.3, (1.0 - f) * 9.0, 0.0)
+            glow(mut o, x - 0.58, 0.61, d + 2.0, 1.0, 2.0, 1.9, 1.7, 0.0)
+            glow(mut o, x + 0.58, 0.61, d + 2.0, 1.0, 2.0, 1.9, 1.7, 0.0)
+            o[at] = x
+            o[at + 1] = d
+            o[at + 2] = 1.0
+            o[at + 3] = f
+            if c.s[q + 6] <= 0.0 && (cop < 0.0 || abs(d) < cop) { cop = abs(d) }
+        }
+    }
+    // Player.
+    let yaw: f32 = c.s[TH] * 1.35 + c.s[SLIP] * 1.2 + c.s[SPIN] + c.s[YAWX]
+    let id: u64 = c.s[CAR].to_u64()
+    car(mut o, 0, px, 0.0, yaw, 10.0 + c.s[CAR], (C_RGB[id * 3], C_RGB[id * 3 + 1], C_RGB[id * 3 + 2]), c.s[BRAKE], c.s[WHEEL], c.s[STR] * 0.35, c.s[PITCH], c.s[ROLL])
+    let rim: u64 = IO + (5 * CAP + o[69].to_u64() - 4) * ISZ + 8
+    for i: u64 in 0..4 { for k: u64 in 0..3 { o[rim + i * ISZ + k] = C_RIM[id * 3 + k] } }
+    tails(mut o, 0, px, 0.0, yaw, c.s[BRAKE])
+    if c.s[BOOST] > 0.05 {
+        for j: i32 in 0..8 {
+            let q: f32 = frac(j.to_f32() * 0.125 + t * 6.0)
+            let e: f32 = c.s[BOOST] * (1.0 - q)
+            glow(mut o, px + (if j % 2 == 0 { -0.2 } else { 0.2 }), 0.3, -2.02 - q * 1.3, 0.34 + q * 0.4, 0.5 * e, 1.3 * e, 5.0 * e, 0.0)
+        }
+    }
+    let smoke: f32 = clamp(abs(c.s[SLIP]) * 9.0 - 0.35, 0.0, 1.0)
+    if smoke > 0.0 {
+        for j: i32 in 0..10 {
+            let q: f32 = frac(t * 1.9 + j.to_f32() * 0.1)
+            let a: f32 = 0.06 * smoke * (1.0 - q) * lo(q * 6.0, 1.0)
+            glow(mut o, px + (j % 2 * 2 - 1).to_f32() * 0.85, 0.35 + q * 0.9, -1.8 - q * 6.0, 0.5 + q * 2.4, a, a, a * 1.08, 2.0)
+        }
+    }
+    for j: i32 in 0..6 {
+        let q: f32 = frac(t * 2.6 + j.to_f32() / 6.0)
+        let a: f32 = 0.05 * (1.0 - q) * lo(v / 50.0, 1.0)
+        glow(mut o, px + (j % 2 * 2 - 1).to_f32() * 0.8, 0.25 + q * 0.6, -2.1 - q * 7.0, 0.7 + q * 2.0, a, a, a * 1.15, 2.0)
+    }
+    for i in 0..NP {
+        let q: u64 = PO + i * PSZ
+        if c.s[q + 6] > 0.0 {
+            let e: f32 = lo(c.s[q + 6] * 3.0, 1.0)
+            glow(mut o, c.s[q], c.s[q + 1], c.s[q + 2], 0.022 + e * 0.012, 14.0 * e, 6.5 * e * e, 1.8 * e * e, 1.0)
+        }
+    }
+    c.scenery(night, mut o)
+    c.camera(aspect, mut o)
+    let slope: f32 = 0.0
+    for k: u64 in 0..3 {
+        o[20 + k * 3] = WX[k * 2]
+        o[21 + k * 3] = WX[k * 2 + 1]
+        o[22 + k * 3] = c.s[PH + k]
+        slope += WX[k * 2] * WX[k * 2 + 1] * std.f32.cos(c.s[PH + k])
+    }
+    for k: u64 in 0..2 {
+        o[29 + k * 3] = WY[k * 2]
+        o[30 + k * 3] = WY[k * 2 + 1]
+        o[31 + k * 3] = c.s[PH + 3 + k]
+    }
+    let el: f32 = mixf(0.085, -0.12, c.s[DUSK])
+    let az: f32 = -0.16 - slope
+    o[36] = std.f32.sin(az) * std.f32.cos(el)
+    o[37] = std.f32.sin(el)
+    o[38] = std.f32.cos(az) * std.f32.cos(el)
+    o[39] = night
+    o[40] = t
+    o[41] = v
+    o[42] = (c.s[BASE].to_u64() % 4).to_f32() * 1000.0 + c.s[P]
+    o[43] = slope
+    o[44] = c.s[BOOST]
+    o[45] = c.s[SHAKE]
+    o[46] = c.s[SLIP]
+    o[47] = c.s[STR]
+    o[48] = v * 3.6
+    o[49] = c.s[NIT]
+    o[50] = c.s[TIME]
+    o[51] = c.s[DIST]
+    o[52] = c.s[SCORE]
+    o[53] = c.s[COMBO]
+    o[54] = c.s[EV]
+    o[55] = c.s[ST]
+    o[56] = c.s[GEAR]
+    o[57] = c.s[RPM]
+    o[58] = cop
+    o[59] = c.s[BUST]
+    o[60] = c.s[TOP] * 3.6
+    o[61] = c.s[PASSED]
+    o[62] = c.s[WHY]
+    o[80] = c.s[CPD]
+    o[81] = c.s[CRASH]
+    o[82] = c.s[CPS]
+    o[96] = px
+    o[97] = yaw
+    o[98] = c.s[CAR]
+}
+
+@inline
+fn first(x: f32, every: f32) -> i32 { std.f32.ceil(x / every).to_i32() }
+
+fn Core.scenery(c: Core, night: f32, mut o: [f32]) {
+    let p: f32 = c.s[P]
+    let base: i32 = c.s[BASE].to_i32()
+    let i: i32 = first(p - 40.0, 40.0)
+    while i.to_f32() * 40.0 - p < 620.0 {
+        let d: f32 = i.to_f32() * 40.0 - p
+        inst(mut o, 6, -11.0, 0.0, d, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, night, 0.0, 0.0)
+        let e: f32 = 1.2 + night * 3.2
+        let z: f32 = if d < 60.0 { 2.2 } else { 3.0 }
+        glow(mut o, -8.05, 10.75, d, z, e, e * 0.62, e * 0.24, 0.0)
+        glow(mut o, -13.95, 10.75, d, z, e, e * 0.62, e * 0.24, 0.0)
+        i += 1
+    }
+    i = first(p - 30.0, 500.0)
+    while i.to_f32() * 500.0 - p < 900.0 {
+        inst(mut o, 7, 0.0, 0.0, i.to_f32() * 500.0 - p, 0.0, 1.0, 1.0, 1.0, hash(i + base * 2, 3), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        i += 1
+    }
+    i = first(p - 1110.0, 1000.0)
+    while i.to_f32() * 1000.0 + 310.0 - p < 900.0 {
+        let d: f32 = i.to_f32() * 1000.0 + 310.0 - p
+        if d > -30.0 { inst(mut o, 8, 0.0, 0.0, d, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) }
+        i += 1
+    }
+    i = first(p - 20.0, 250.0)
+    while i.to_f32() * 250.0 - p < 800.0 {
+        let n: i32 = i + base * 4
+        if hash(n, 5) < 0.8 { inst(mut o, 11, 19.5, 0.0, i.to_f32() * 250.0 + 60.0 - p, -0.16, 1.0, 1.0, 1.0, hash(n, 6), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) }
+        i += 1
+    }
+    i = first(p - 50.0, 25.0)
+    while i.to_f32() * 25.0 - p < 1000.0 {
+        let n: i32 = i + base * 40
+        let d: f32 = i.to_f32() * 25.0 - p
+        let city: f32 = 0.35 + 0.65 * hash(n >> 4, 21)
+        for k: i32 in 0..2 {
+            if hash(n, 11 + k) <= city {
+                let w: f32 = 12.0 + hash(n, 31 + k) * 16.0
+                let r: f32 = hash(n, 41 + k)
+                let tall: f32 = 7.0 + r * r * r * 62.0 * city
+                let x: f32 = 34.0 + hash(n, 51 + k) * 70.0
+                inst(mut o, 9, if k == 0 { x + w * 0.5 } else { 0.0 - x - 14.0 - w * 0.5 }, -0.5, d, 0.0, w, tall, 14.0 + hash(n, 61 + k) * 9.0, hash(n, 71 + k), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            }
+        }
+        i += 1
+    }
+    i = first(p - 30.0, 10.0)
+    while i.to_f32() * 10.0 - p < 420.0 {
+        let n: i32 = i + base * 100
+        let d: f32 = i.to_f32() * 10.0 - p
+        for k: i32 in 0..2 {
+            if hash(n, 81 + k) < 0.55 {
+                let z: f32 = 0.75 + hash(n, 91 + k) * 0.8
+                let x: f32 = 13.5 + hash(n, 95 + k) * 13.0
+                inst(mut o, 10, if k == 0 { x } else { 0.0 - x - 21.0 }, 0.0, d, hash(n, 97) * 6.0, z, z * (0.9 + hash(n, 98) * 0.5), z, hash(n, 99 + k), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            }
+        }
+        i += 1
+    }
+}
+
+fn Core.camera(c: Core, aspect: f32, mut o: [f32]) {
+    let t: f32 = c.s[T]
+    let sh: f32 = c.s[SHAKE] * c.s[SHAKE] * 0.22 + c.s[BOOST] * 0.012 + c.s[V] * 0.00007
+    let ex: f32 = mixf(c.s[PX], c.s[CAMX], 0.7) * 0.97
+    let ey: f32 = 1.36
+    let ez: f32 = c.s[CAMD]
+    let tx: f32 = c.s[PX] * 0.5 + c.s[CAMX] * 0.5 + c.s[VX] / hi(c.s[V], 12.0) * 8.0
+    let ty: f32 = 0.98
+    let tz: f32 = 12.0
+    let fov: f32 = 58.0 + c.s[V] * 0.17 + c.s[BOOST] * 11.0
+    if c.s[ST] == 0.0 {
+        let a: f32 = 3.6 + c.s[ORBIT] * 0.16
+        let r: f32 = 5.1 + std.f32.sin(c.s[ORBIT] * 0.23) * 0.7
+        ex = c.s[PX] + std.f32.sin(a) * r
+        ez = std.f32.cos(a) * r
+        ey = 0.95 + std.f32.sin(c.s[ORBIT] * 0.19) * 0.4
+        // On wide screens the car stands to the right of the menu.
+        let aside: f32 = if aspect > 1.3 { 1.35 } else { 0.0 }
+        tx = c.s[PX] + std.f32.cos(a) * aside
+        ty = 0.62
+        tz = std.f32.sin(a) * (0.0 - aside)
+        fov = 44.0
+    } else if c.s[ST] == 1.0 && t < 1.4 {
+        let k: f32 = 1.0 - t / 1.4
+        let e: f32 = k * k * (3.0 - 2.0 * k)
+        ex += e * 3.2
+        ey -= e * 0.5
+        ez += e * 1.6
+        tz = mixf(tz, 1.0, e)
+    }
+    let tick: i32 = (t * 60.0).to_i32()
+    ex += (hash(tick, 1) - 0.5) * sh
+    ey += (hash(tick, 2) - 0.5) * sh
+    let fx: f32 = tx - ex
+    let fy: f32 = ty - ey
+    let fz: f32 = tz - ez
+    let fl: f32 = std.f32.sqrt(fx * fx + fy * fy + fz * fz)
+    fx /= fl
+    fy /= fl
+    fz /= fl
+    let roll: f32 = c.s[STR] * -0.03 * lo(c.s[V] / 50.0, 1.0)
+    let ux0: f32 = std.f32.sin(roll)
+    let uy0: f32 = std.f32.cos(roll)
+    let rx: f32 = uy0 * fz
+    let ry: f32 = 0.0 - ux0 * fz
+    let rz: f32 = ux0 * fy - uy0 * fx
+    let rl: f32 = std.f32.sqrt(rx * rx + ry * ry + rz * rz)
+    rx /= rl
+    ry /= rl
+    rz /= rl
+    let ux: f32 = fy * rz - fz * ry
+    let uy: f32 = fz * rx - fx * rz
+    let uz: f32 = fx * ry - fy * rx
+    let half: f32 = fov * 0.00872665
+    let sy: f32 = std.f32.cos(half) / std.f32.sin(half)
+    let sx: f32 = sy / aspect
+    let a: f32 = 2600.3 / 2599.7
+    let b: f32 = -1560.0 / 2599.7
+    let er: f32 = 0.0 - (rx * ex + ry * ey + rz * ez)
+    let eu: f32 = 0.0 - (ux * ex + uy * ey + uz * ez)
+    let ef: f32 = 0.0 - (fx * ex + fy * ey + fz * ez)
+    o[0] = rx * sx
+    o[4] = ry * sx
+    o[8] = rz * sx
+    o[12] = er * sx
+    o[1] = ux * sy
+    o[5] = uy * sy
+    o[9] = uz * sy
+    o[13] = eu * sy
+    o[2] = fx * a
+    o[6] = fy * a
+    o[10] = fz * a
+    o[14] = ef * a + b
+    o[3] = fx
+    o[7] = fy
+    o[11] = fz
+    o[15] = ef
+    o[16] = ex
+    o[17] = ey
+    o[18] = ez
+    o[19] = fov
+}

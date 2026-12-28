@@ -1,0 +1,750 @@
+/// The game's brain: state, physics, traffic, patrol cars. Mirrors js/core.js slot by slot.
+namespace af
+
+pub const CAP: u64 = 160
+pub const ISZ: u64 = 16
+pub const NMESH: u64 = 12
+pub const IO: u64 = 128
+pub const GO: u64 = 30848
+pub const GCAP: f32 = 1400.0
+pub const GSZ: u64 = 8
+pub const OUT: u64 = 42048
+pub const NT: u64 = 42
+pub const TSZ: u64 = 12
+pub const NO: u64 = 36
+pub const OSZ: u64 = 6
+pub const NC: u64 = 2
+pub const CSZ: u64 = 10
+pub const NP: u64 = 220
+pub const PSZ: u64 = 8
+pub const TO: u64 = 64
+pub const OO: u64 = 568
+pub const CO: u64 = 784
+pub const PO: u64 = 804
+pub const SSZ: u64 = 2564
+
+pub const ST: u64 = 0
+pub const T: u64 = 1
+pub const PX: u64 = 2
+pub const V: u64 = 3
+pub const TH: u64 = 4
+pub const STR: u64 = 5
+pub const NIT: u64 = 6
+pub const TIME: u64 = 7
+pub const DIST: u64 = 8
+pub const SCORE: u64 = 9
+pub const COMBO: u64 = 10
+pub const COMBOT: u64 = 11
+pub const BASE: u64 = 12
+pub const P: u64 = 13
+pub const PH: u64 = 14
+pub const SHAKE: u64 = 19
+pub const BOOST: u64 = 20
+pub const RPM: u64 = 21
+pub const GEAR: u64 = 22
+pub const CPD: u64 = 23
+pub const CPS: u64 = 24
+pub const TOP: u64 = 25
+pub const PASSED: u64 = 26
+pub const CRASH: u64 = 27
+pub const SPIN: u64 = 28
+pub const BUST: u64 = 29
+pub const COPT: u64 = 30
+pub const RHI: u64 = 31
+pub const RLO: u64 = 32
+pub const CAMX: u64 = 33
+pub const CAMD: u64 = 34
+pub const PITCH: u64 = 35
+pub const ROLL: u64 = 36
+pub const ORBIT: u64 = 37
+pub const EV: u64 = 38
+pub const WHEEL: u64 = 39
+pub const WHY: u64 = 40
+pub const NP_AT: u64 = 41
+pub const BRAKE: u64 = 42
+pub const DUSK: u64 = 43
+pub const YAWX: u64 = 44
+pub const VX: u64 = 45
+pub const YR: u64 = 46
+pub const SLIP: u64 = 47
+pub const RV: u64 = 48
+pub const PV: u64 = 49
+pub const CAR: u64 = 50
+
+/// The four cars: top speed, pull, how far they turn, grip, how fast they burn nitro. Then their paint and rims.
+pub const C_MAX: [f32; 4] = [84.0, 79.0, 82.0, 92.0]
+pub const C_PULL: [f32; 4] = [17.0, 17.5, 21.0, 16.0]
+pub const C_TURN: [f32; 4] = [0.3, 0.36, 0.31, 0.26]
+pub const C_GRIP: [f32; 4] = [22.0, 26.0, 22.0, 18.0]
+pub const C_BURN: [f32; 4] = [0.24, 0.24, 0.17, 0.24]
+pub const C_RGB: [f32; 12] = [0.36, 0.004, 0.012, 0.008, 0.075, 0.4, 0.62, 0.4, 0.012, 0.022, 0.024, 0.03]
+pub const C_RIM: [f32; 12] = [0.0, 0.0, 0.0, 0.72, 0.73, 0.75, 0.03, 0.03, 0.035, 0.42, 0.25, 0.08]
+
+pub const LANES: [f32; 4] = [-5.25, -1.75, 1.75, 5.25]
+pub const WX: [f32; 6] = [90.0, 0.002618, 26.0, 0.005712, 7.0, 0.012083]
+pub const WY: [f32; 4] = [6.0, 0.006981, 1.6, 0.01904]
+pub const HALFL: [f32; 5] = [2.03, 2.35, 2.3, 2.6, 5.6]
+pub const HALFW: [f32; 5] = [1.02, 0.93, 0.95, 0.97, 1.27]
+
+pub const E_CRASH: u32 = 1
+pub const E_BUMP: u32 = 2
+pub const E_NEAR: u32 = 4
+pub const E_CP: u32 = 8
+pub const E_COP: u32 = 16
+pub const E_COPOUT: u32 = 32
+pub const E_OVER: u32 = 64
+pub const E_START: u32 = 128
+pub const E_SCRAPE: u32 = 256
+pub const E_LOST: u32 = 512
+
+@inline
+pub fn lo(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline
+pub fn hi(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline
+pub fn clamp(x: f32, a: f32, b: f32) -> f32 { if x < a { a } else if x > b { b } else { x } }
+
+@inline
+pub fn mixf(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+@inline
+pub fn frac(x: f32) -> f32 { x - std.f32.floor(x) }
+
+@inline
+pub fn abs(x: f32) -> f32 { std.f32.abs(x) }
+
+/// Repeatable noise in 0..1 for the scenery.
+@overflow(wrap)
+pub fn hash(a: i32, b: i32) -> f32 {
+    let h: u32 = a.to_u32() * 374761393 + b.to_u32() * 668265263 + 0x9e3779b9
+    h = (h ^ (h >> 15)) * 0x85ebca6b
+    h = (h ^ (h >> 13)) * 0xc2b2ae35
+    ((h ^ (h >> 16)) & 0xffff).to_f32() / 65535.0
+}
+
+@overflow(wrap)
+fn shuffle(s: u32) -> u32 {
+    let x: u32 = s ^ (s << 13)
+    x = x ^ (x >> 17)
+    x ^ (x << 5)
+}
+
+pub struct Core {
+    pub s: Vec<f32>
+    pub ord: Vec<i32>
+    pub gap: Vec<f32>
+    pub was: Vec<f32>
+}
+
+pub fn Core.new(seed: u32) -> Core {
+    let c: Core = Core { s: Vec.filled<f32>(SSZ, 0.0), ord: Vec.filled<i32>(NT, 0), gap: Vec.filled<f32>(NT * 6, 0.0), was: Vec.filled<f32>(NT, 0.0) }
+    c.reset(seed)
+    c
+}
+
+pub fn Core.rnd(mut c: Core) -> f32 {
+    let x: u32 = shuffle((c.s[RHI].to_u32() << 16) | c.s[RLO].to_u32())
+    c.s[RHI] = (x >> 16).to_f32()
+    c.s[RLO] = (x & 65535).to_f32()
+    (x >> 8).to_f32() / 16777216.0
+}
+
+fn Core.ev(mut c: Core, bit: u32) { c.s[EV] = (c.s[EV].to_u32() | bit).to_f32() }
+
+pub fn Core.reset(mut c: Core, seed: u32) {
+    for i in 0..SSZ { c.s[i] = 0.0 }
+    c.s[RHI] = ((seed >> 16) | 1).to_f32()
+    c.s[RLO] = (seed & 65535).to_f32()
+    c.s[PX] = 1.75
+    c.s[V] = 27.0
+    c.s[NIT] = 0.4
+    c.s[TIME] = 45.0
+    c.s[CPD] = 1800.0
+    c.s[CAMD] = -6.0
+    c.s[COPT] = 24.0
+    c.s[DUSK] = 0.6
+    for k: u64 in 0..5 { c.s[PH + k] = c.rnd() * 6.28 }
+    for i in 0..NT {
+        c.ord[i] = i.to_i32()
+        let d: f32 = -110.0 + (i / 4).to_f32() * 82.0 + c.rnd() * 26.0
+        c.spawn_car(i, d, i % 4)
+    }
+    for i in 0..NO {
+        let d: f32 = -60.0 + i.to_f32() * 26.0 + c.rnd() * 12.0
+        c.spawn_onc(i, d)
+    }
+}
+
+fn Core.spawn_car(mut c: Core, i: u64, d: f32, lane: u64) {
+    let q: u64 = TO + i * TSZ
+    let r: f32 = c.rnd()
+    let kind: f32 = if lane == 3 { if r < 0.42 { 4.0 } else if r < 0.6 { 3.0 } else { 1.0 } } else if lane == 0 { if r < 0.5 { 1.0 } else { 2.0 } } else if r < 0.45 { 1.0 } else if r < 0.75 { 2.0 } else if r < 0.92 { 3.0 } else { 4.0 }
+    let v0: f32 = 33.0 - lane.to_f32() * 3.2 + c.rnd() * 5.0 - (if kind == 4.0 { 4.0 } else { 0.0 })
+    c.s[q] = LANES[lane]
+    c.s[q + 1] = d
+    c.s[q + 2] = v0
+    c.s[q + 3] = v0
+    c.s[q + 4] = lane.to_f32()
+    c.s[q + 5] = 0.0
+    c.s[q + 6] = kind
+    c.s[q + 7] = c.rnd()
+    c.s[q + 8] = 0.0
+    c.s[q + 9] = 0.0
+    c.s[q + 10] = 0.0
+    c.s[q + 11] = 2.0 + c.rnd() * 6.0
+}
+
+fn Core.spawn_onc(mut c: Core, i: u64, d: f32) {
+    let q: u64 = OO + i * OSZ
+    let lane: u64 = i % 4
+    let r: f32 = c.rnd()
+    c.s[q] = -16.75 - lane.to_f32() * 3.5
+    c.s[q + 1] = d
+    c.s[q + 2] = 36.0 - lane.to_f32() * 3.0
+    c.s[q + 3] = if lane == 3 && r < 0.5 { 4.0 } else if r < 0.5 { 1.0 } else if r < 0.8 { 2.0 } else { 3.0 }
+    c.s[q + 4] = c.rnd()
+    c.s[q + 5] = 0.0
+}
+
+fn Core.start(mut c: Core) {
+    c.s[ST] = 1.0
+    c.s[T] = 0.0
+    c.s[V] = hi(c.s[V], 27.0)
+    c.s[NIT] = 0.5
+    c.s[TIME] = 45.0
+    c.s[DIST] = 0.0
+    c.s[SCORE] = 0.0
+    c.s[COMBO] = 0.0
+    c.s[COMBOT] = 0.0
+    c.s[CPD] = 1800.0
+    c.s[CPS] = 0.0
+    c.s[TOP] = 0.0
+    c.s[PASSED] = 0.0
+    c.s[CRASH] = 0.0
+    c.s[BUST] = 0.0
+    c.s[COPT] = 24.0
+    c.s[WHY] = 0.0
+    c.s[DUSK] = 0.52
+    c.s[SPIN] = 0.0
+    c.s[SHAKE] = 0.0
+    for i in 0..NC { c.s[CO + i * CSZ] = 0.0 }
+    for i in 0..NT { if abs(c.s[TO + i * TSZ + 1]) < 30.0 { c.spawn_car(i, 70.0 + i.to_f32() * 7.0, i % 4) } }
+    c.ev(E_START)
+}
+
+fn Core.spark(mut c: Core, x: f32, y: f32, d: f32, n: i32, kind: f32, pow: f32) {
+    for _k in 0..n {
+        let i: u64 = c.s[NP_AT].to_u64()
+        let q: u64 = PO + i * PSZ
+        c.s[NP_AT] = ((i + 1) % NP).to_f32()
+        c.s[q] = x
+        c.s[q + 1] = y
+        c.s[q + 2] = d
+        c.s[q + 3] = (c.rnd() - 0.5) * 7.0 * pow
+        c.s[q + 4] = c.rnd() * 5.0 * pow
+        c.s[q + 5] = (c.rnd() - 0.7) * 16.0 * pow
+        c.s[q + 6] = 0.35 + c.rnd() * 0.6
+        c.s[q + 7] = kind
+    }
+}
+
+/// Car following and lane changes for `n` cars stored in `a` from `at`. Linear in n once nearly sorted.
+pub fn traffic(mut a: Vec<f32>, at: u64, n: u64, mut ord: Vec<i32>, mut gap: Vec<f32>, dt: f32, px: f32, pv: f32, has_player: bool) {
+    for i in 1..n {
+        let c: i32 = ord[i]
+        let d: f32 = a[at + c.to_u64() * TSZ + 1]
+        let j: u64 = i
+        while j > 0 && a[at + ord[j - 1].to_u64() * TSZ + 1] > d {
+            ord[j] = ord[j - 1]
+            j -= 1
+        }
+        ord[j] = c
+    }
+    let last: [i32; 6] = [-1; 6]
+    for i in 0..n {
+        let c: i32 = ord[i]
+        let q: u64 = at + c.to_u64() * TSZ
+        let lane: u64 = a[q + 4].to_u64()
+        let d: f32 = a[q + 1]
+        // Slots 0 and 5 stay empty: they are the shoulders.
+        let lf: i32 = last[lane]
+        let rt: i32 = last[lane + 2]
+        let g: u64 = c.to_u64() * 6
+        gap[g + 4] = if lf < 0 { 999.0 } else { d - a[at + lf.to_u64() * TSZ + 1] }
+        gap[g + 5] = if rt < 0 { 999.0 } else { d - a[at + rt.to_u64() * TSZ + 1] }
+        last[lane + 1] = c
+    }
+    last = [-1; 6]
+    for k in 0..n {
+        let c: i32 = ord[n - 1 - k]
+        let q: u64 = at + c.to_u64() * TSZ
+        let lane: u64 = a[q + 4].to_u64()
+        let d: f32 = a[q + 1]
+        let me: i32 = last[lane + 1]
+        let lf: i32 = last[lane]
+        let rt: i32 = last[lane + 2]
+        let len: f32 = if a[q + 6] == 4.0 { 5.6 } else { 2.4 }
+        let g: u64 = c.to_u64() * 6
+        if me < 0 {
+            gap[g] = 999.0
+            gap[g + 1] = 40.0
+        } else {
+            let m: u64 = at + me.to_u64() * TSZ
+            gap[g] = a[m + 1] - d - len - (if a[m + 6] == 4.0 { 5.6 } else { 2.4 })
+            gap[g + 1] = a[m + 2]
+        }
+        gap[g + 2] = if lf < 0 { 999.0 } else { a[at + lf.to_u64() * TSZ + 1] - d }
+        gap[g + 3] = if rt < 0 { 999.0 } else { a[at + rt.to_u64() * TSZ + 1] - d }
+        last[lane + 1] = c
+    }
+    for c in 0..n {
+        let q: u64 = at + c * TSZ
+        let g: u64 = c * 6
+        let v: f32 = a[q + 2]
+        if a[q + 10] > 0.0 {
+            a[q + 10] -= dt
+            v = hi(v - 7.0 * dt, 0.0)
+            a[q + 8] += a[q + 9] * dt
+            a[q + 9] *= 1.0 - lo(dt * 0.9, 1.0)
+            a[q] = clamp(a[q] + a[q + 5] * dt, -8.8, 8.8)
+            a[q + 5] *= 1.0 - lo(dt * 1.5, 1.0)
+            if a[q + 10] <= 0.0 { a[q + 10] = 0.01 }
+        } else {
+            let gp: f32 = gap[g]
+            let lv: f32 = gap[g + 1]
+            let d: f32 = a[q + 1]
+            if has_player && d < 0.0 && abs(a[q] - px) < 2.1 && 0.0 - d - 4.8 < gp {
+                gp = 0.0 - d - 4.8
+                lv = pv
+            }
+            gp = hi(gp, 0.5)
+            let v0: f32 = a[q + 3]
+            let want: f32 = 3.0 + v * 1.1 + v * (v - lv) / 9.0
+            let r: f32 = v / v0
+            let z: f32 = hi(want, 0.0) / gp
+            let acc: f32 = clamp(2.2 * (1.0 - r * r * r * r - z * z), -9.0, 2.2)
+            v = hi(v + acc * dt, 0.0)
+            a[q + 9] = acc
+            a[q + 11] -= dt
+            let lane: u64 = a[q + 4].to_u64()
+            if a[q + 11] <= 0.0 {
+                a[q + 11] = 1.5 + frac(a[q + 7] * 7919.0) * 3.0
+                if gp < 38.0 && lv < v0 - 1.0 {
+                    let ok_l: bool = lane > 0 && gap[g + 2] > gp + 18.0 && gap[g + 4] > 16.0
+                    let ok_r: bool = lane < 3 && gap[g + 3] > gp + 18.0 && gap[g + 5] > 16.0
+                    let to: u64 = if ok_l { lane - 1 } else if ok_r { lane + 1 } else { lane }
+                    let block: bool = has_player && d < 14.0 && d > -26.0 && abs(LANES[to] - px) < 2.6
+                    if to != lane && !block {
+                        a[q + 4] = to.to_f32()
+                        a[q + 11] = 6.0
+                    }
+                }
+            }
+            let st: f32 = clamp(LANES[a[q + 4].to_u64()] - a[q], -1.0, 1.0) * 1.7
+            a[q] += st * dt
+            a[q + 8] += (st / hi(v, 8.0) - a[q + 8]) * lo(dt * 5.0, 1.0)
+        }
+        a[q + 2] = v
+        a[q + 1] += (v - pv) * dt
+    }
+}
+
+/// Two boxes: 0 apart, 1 end to end, 2 side by side.
+fn touch(dx: f32, dd: f32, w: f32, l: f32) -> i32 {
+    let ox: f32 = w - abs(dx)
+    let od: f32 = l - abs(dd)
+    if ox <= 0.0 || od <= 0.0 { return 0 }
+    if ox * 2.2 > od { 1 } else { 2 }
+}
+
+/// Resolves contact between the player and the box at slots q (x), q+1 (d), q+2 (speed).
+fn Core.hit_player(mut c: Core, q: u64, kind: u64, cop: bool) {
+    let w: f32 = 0.96 + HALFW[kind]
+    let l: f32 = 2.2 + HALFL[kind]
+    let dx: f32 = c.s[q] - c.s[PX]
+    let dd: f32 = c.s[q + 1]
+    let h: i32 = touch(dx, dd, w, l)
+    if h == 0 { return }
+    let rel: f32 = c.s[V] - c.s[q + 2]
+    let heavy: f32 = if kind == 4 { 0.25 } else { 0.7 }
+    let side: f32 = if dx < 0.0 { -1.0 } else { 1.0 }
+    if h == 1 {
+        if dd > 0.0 && rel > 0.0 {
+            c.s[q + 2] += rel * heavy
+            c.s[V] = hi(c.s[V] - rel * (if rel > 20.0 { 0.9 } else { 0.7 }), 3.0)
+            c.s[q + 1] = l + 0.05
+            c.spark(c.s[PX] + dx * 0.5, 0.6, 2.2, if rel > 20.0 { 60 } else if rel > 3.0 { 14 } else { 0 }, 0.0, if rel > 20.0 { 1.4 } else { 0.6 })
+            if rel > 20.0 {
+                c.s[CRASH] = 1.0
+                c.s[SHAKE] = 1.0
+                c.s[COMBO] = 0.0
+                c.s[SPIN] = (c.rnd() - 0.5) * 0.9
+                c.s[VX] -= side * 3.0
+                if !cop {
+                    c.s[q + 10] = 5.0
+                    c.s[q + 9] = side * (1.5 + c.rnd() * 3.0)
+                    c.s[q + 5] = side * 3.0
+                }
+                c.ev(E_CRASH)
+            } else if rel > 3.0 {
+                c.s[SHAKE] = hi(c.s[SHAKE], 0.45)
+                c.s[COMBO] = 0.0
+                c.ev(E_BUMP)
+            }
+        } else if dd < 0.0 && rel < 0.0 {
+            c.s[V] -= rel * 0.4
+            c.s[q + 2] += rel * 0.6
+            c.s[q + 1] = 0.0 - l - 0.05
+            if rel < -3.0 {
+                c.s[SHAKE] = hi(c.s[SHAKE], 0.4)
+                c.ev(E_BUMP)
+            }
+        }
+    } else {
+        let push: f32 = (w - abs(dx)) * side
+        c.s[PX] -= push * 0.55
+        c.s[q] += push * 0.5
+        c.s[TH] -= side * 0.03
+        c.s[VX] -= side * 2.5
+        c.s[V] *= 0.985
+        c.s[SHAKE] = hi(c.s[SHAKE], 0.3)
+        c.spark(c.s[PX] + side * 0.98, 0.7, dd * 0.4, 5, 0.0, 0.5)
+        c.ev(E_SCRAPE)
+        if !cop && c.s[q + 10] == 0.0 && abs(rel) > 14.0 {
+            c.s[q + 10] = 3.0
+            c.s[q + 9] = side * 1.2
+            c.s[q + 5] = side * 2.0
+        }
+    }
+}
+
+fn Core.over(mut c: Core, why: f32) {
+    c.s[ST] = 2.0
+    c.s[T] = 0.0
+    c.s[WHY] = why
+    c.ev(E_OVER)
+}
+
+/// How sharply the road bends right here.
+fn Core.curve(c: Core) -> f32 {
+    let k: f32 = 0.0
+    for i: u64 in 0..3 { k -= WX[i * 2] * WX[i * 2 + 1] * WX[i * 2 + 1] * std.f32.sin(c.s[PH + i]) }
+    k
+}
+
+/// Advances the game by `dt0` seconds.
+pub fn Core.step(mut c: Core, dt0: f32, steer0: f32, gas0: f32, brake0: f32, nitro0: f32, go: bool) {
+    c.s[EV] = 0.0
+    if go && (c.s[ST] == 0.0 || (c.s[ST] == 2.0 && c.s[T] > 1.2)) { c.start() }
+    c.s[CRASH] = hi(c.s[CRASH] - dt0 * 0.9, 0.0)
+    let dt: f32 = clamp(dt0, 0.0, 0.05) * (if c.s[CRASH] > 0.35 { 0.35 } else { 1.0 })
+    let run: bool = c.s[ST] == 1.0
+    let steer: f32 = steer0
+    let gas: f32 = gas0
+    let brake: f32 = brake0
+    let nitro: f32 = nitro0
+    c.s[T] += dt
+    let v: f32 = c.s[V]
+    let id: u64 = c.s[CAR].to_u64()
+    if !run {
+        steer = clamp((1.75 - c.s[PX]) * 0.4, -0.4, 0.4)
+        gas = 0.0
+        brake = 0.0
+        nitro = 0.0
+        v += ((if c.s[ST] == 0.0 { 27.0 } else { 12.0 }) - v) * lo(dt * 0.8, 1.0)
+    }
+    // Engine, brakes and nitro.
+    let burn: bool = nitro > 0.0 && c.s[NIT] > 0.0 && run && gas >= 0.0
+    c.s[BOOST] += ((if burn { 1.0 } else { 0.0 }) - c.s[BOOST]) * lo(dt * 5.0, 1.0)
+    if burn { c.s[NIT] = hi(c.s[NIT] - dt * C_BURN[id], 0.0) }
+    let vmax: f32 = C_MAX[id] + c.s[BOOST] * 22.0
+    if gas > 0.0 || burn {
+        v += (C_PULL[id] * hi(1.0 - std.f32.pow(v / vmax, 1.7), -0.6) + (if burn { 11.0 } else { 0.0 })) * dt * hi(gas, if burn { 1.0 } else { 0.0 })
+    } else if run { v -= (1.2 + v * v * 0.0009) * dt }
+    if brake > 0.0 { v -= 26.0 * brake * dt }
+    v = hi(v, 0.0)
+    c.s[BRAKE] = if brake > 0.0 { 1.0 } else { 0.0 }
+    // Steering: the wheel answers at once, the body swings on a stiff spring and the tyres drag the car after its nose.
+    // Braking while turning unloads the rear tyres: less grip, more angle, a slide you can hold.
+    c.s[STR] += (steer - c.s[STR]) * lo(dt * (if abs(steer) > abs(c.s[STR]) { 22.0 } else { 30.0 }), 1.0)
+    let slide: f32 = if brake > 0.0 && v > 18.0 { lo(abs(c.s[STR]) * 1.2, 1.0) } else { 0.0 }
+    let reach: f32 = (C_TURN[id] + slide * 0.12) / (1.0 + v * 0.0105)
+    let grip: f32 = C_GRIP[id] - slide * 16.0
+    let h: f32 = dt / 4.0
+    let was: f32 = c.s[VX]
+    for _k: u64 in 0..4 {
+        c.s[YR] += ((c.s[STR] * reach - c.s[TH]) * 620.0 - c.s[YR] * 42.0) * h
+        c.s[TH] += c.s[YR] * h
+        c.s[VX] += (v * std.f32.sin(c.s[TH]) - c.s[VX]) * grip * h
+    }
+    c.s[SLIP] = c.s[TH] - c.s[VX] / hi(v, 8.0)
+    v *= 1.0 - lo(abs(c.s[SLIP]) * dt * 0.8, 0.1)
+    let side_g: f32 = clamp((c.s[VX] - was) / hi(dt, 0.001), -40.0, 40.0)
+    let bend: f32 = c.curve()
+    c.s[PX] += (c.s[VX] - bend * v * v * 0.1) * dt
+    c.s[SPIN] *= 1.0 - lo(dt * 1.8, 1.0)
+    c.s[YAWX] += (c.s[STR] * 0.03 * lo(v / 40.0, 1.0) + bend * v * 0.25 - c.s[YAWX]) * lo(dt * 4.0, 1.0)
+    if abs(c.s[PX]) > 8.75 {
+        let side: f32 = if c.s[PX] < 0.0 { -1.0 } else { 1.0 }
+        c.s[PX] = side * 8.75
+        if c.s[TH] * side > 0.0 { c.s[TH] *= -0.25 }
+        if c.s[VX] * side > 0.0 { c.s[VX] *= -0.3 }
+        c.s[YR] = 0.0
+        v *= 1.0 - lo(dt * 0.9, 1.0)
+        c.s[SHAKE] = hi(c.s[SHAKE], 0.35)
+        if c.rnd() < 0.7 {
+            let d: f32 = c.rnd() * 2.0
+            c.spark(side * 9.7, 0.6, d, 3, 0.0, 0.5)
+        }
+        c.ev(E_SCRAPE)
+    }
+    c.s[V] = v
+    // The world moves, the car stays at zero.
+    let move_: f32 = v * dt
+    c.s[P] += move_
+    if c.s[P] >= 1000.0 {
+        c.s[P] -= 1000.0
+        c.s[BASE] += 1.0
+    }
+    for k: u64 in 0..5 {
+        let w: f32 = if k < 3 { WX[k * 2 + 1] } else { WY[(k - 3) * 2 + 1] }
+        let a: f32 = c.s[PH + k] + w * move_
+        c.s[PH + k] = if a > 6.2831853 { a - 6.2831853 } else { a }
+    }
+    c.s[WHEEL] = frac((c.s[WHEEL] + move_ / 0.34) / 6.2831853) * 6.2831853
+    c.s[SHAKE] = hi(c.s[SHAKE] - dt * 1.6, 0.0)
+    c.passing(dt, v, run)
+    for i in 0..NO {
+        let q: u64 = OO + i * OSZ
+        c.s[q + 1] -= (v + c.s[q + 2]) * dt
+        if c.s[q + 1] < -70.0 { c.spawn_onc(i, c.s[q + 1] + 936.0) }
+    }
+    c.cops(dt, run)
+    for i in 0..NP {
+        let q: u64 = PO + i * PSZ
+        if c.s[q + 6] > 0.0 {
+            c.s[q + 6] -= dt
+            c.s[q + 4] -= 9.8 * dt
+            c.s[q] += c.s[q + 3] * dt
+            c.s[q + 1] += c.s[q + 4] * dt
+            c.s[q + 2] += (c.s[q + 5] - v * 0.35) * dt
+            if c.s[q + 1] < 0.03 {
+                c.s[q + 1] = 0.03
+                c.s[q + 4] *= -0.4
+            }
+        }
+    }
+    if run { c.rules(dt) } else if c.s[ST] == 0.0 { c.s[ORBIT] += dt }
+    // Gears only matter for the ear and the needle.
+    let ratio: f32 = clamp(v / 84.0, 0.0, 1.3)
+    let g: f32 = clamp(std.f32.floor(std.f32.sqrt(ratio) * 6.2) + 1.0, 1.0, 6.0)
+    let from: f32 = ((g - 1.0) / 6.2) * ((g - 1.0) / 6.2)
+    let to: f32 = (g / 6.2) * (g / 6.2)
+    c.s[GEAR] = g
+    c.s[RPM] += (0.32 + 0.66 * clamp((ratio - from) / (to - from), 0.0, 1.05) - c.s[RPM]) * lo(dt * 9.0, 1.0)
+    // Suspension: two damped springs, pushed by brakes, throttle, cornering and the road itself.
+    let squat: f32 = if brake > 0.0 { 0.034 } else if gas > 0.0 { -0.013 - c.s[BOOST] * 0.016 } else { 0.0 }
+    c.s[PV] += ((squat - c.s[PITCH]) * 120.0 - c.s[PV] * 11.0 + (std.f32.sin(c.s[T] * 47.0) + std.f32.sin(c.s[T] * 31.0)) * v * 0.0022) * dt
+    c.s[PITCH] += c.s[PV] * dt
+    c.s[RV] += ((c.s[STR] * 0.03 + side_g * 0.0011 - c.s[ROLL]) * 140.0 - c.s[RV] * 12.0 + std.f32.sin(c.s[T] * 39.0) * v * 0.0016) * dt
+    c.s[ROLL] += c.s[RV] * dt
+    c.s[CAMX] += (c.s[PX] - c.s[CAMX]) * lo(dt * 7.0, 1.0)
+    c.s[CAMD] += (-4.75 - v * 0.009 - c.s[BOOST] * 1.3 - c.s[CAMD]) * lo(dt * 3.0, 1.0)
+}
+
+fn Core.passing(mut c: Core, dt: f32, v: f32, run: bool) {
+    for i in 0..NT { c.was[i] = c.s[TO + i * TSZ + 1] }
+    let px: f32 = c.s[PX]
+    traffic(mut c.s, TO, NT, mut c.ord, mut c.gap, dt, px, v, true)
+    for i in 0..NT {
+        let q: u64 = TO + i * TSZ
+        let d: f32 = c.s[q + 1]
+        let kind: u64 = c.s[q + 6].to_u64()
+        if d < -130.0 {
+            let at: f32 = 700.0 + c.rnd() * 110.0
+            c.spawn_car(i, at, i % 4)
+        } else if d > 830.0 {
+            c.spawn_car(i, -120.0, i % 4)
+            c.s[q + 3] += 6.0
+        } else {
+            if run && c.was[i] > 0.0 && d <= 0.0 {
+                c.s[PASSED] += 1.0
+                let room: f32 = abs(c.s[q] - c.s[PX]) - 0.98 - HALFW[kind]
+                if room < 1.25 && room > 0.0 && v - c.s[q + 2] > 13.0 && c.s[q + 10] == 0.0 {
+                    c.s[COMBO] = lo(c.s[COMBO] + 1.0, 20.0)
+                    c.s[COMBOT] = 3.2
+                    c.s[SCORE] += 100.0 * c.s[COMBO]
+                    c.s[NIT] = lo(c.s[NIT] + 0.09, 1.0)
+                    c.ev(E_NEAR)
+                }
+            }
+            if abs(d) < 9.0 && c.s[ST] != 0.0 { c.hit_player(q, kind, false) }
+        }
+    }
+}
+
+fn Core.cops(mut c: Core, dt: f32, run: bool) {
+    if run {
+        c.s[COPT] -= dt
+        if c.s[COPT] <= 0.0 {
+            c.s[COPT] = 22.0
+            for i in 0..NC {
+                let q: u64 = CO + i * CSZ
+                if c.s[q] == 0.0 {
+                    c.s[q] = 1.0
+                    c.s[q + 1] = if c.s[PX] > 0.0 { -5.25 } else { 5.25 }
+                    c.s[q + 2] = -85.0
+                    c.s[q + 3] = c.s[V] + 12.0
+                    c.s[q + 4] = 0.0
+                    c.s[q + 5] = 0.0
+                    c.s[q + 6] = 0.0
+                    c.s[q + 7] = 0.0
+                    c.ev(E_COP)
+                    break
+                }
+            }
+        }
+    }
+    let near: bool = false
+    for i in 0..NC {
+        let q: u64 = CO + i * CSZ
+        if c.s[q] != 0.0 {
+            c.patrol(q, if i == 0 { 2.3 } else { -2.3 }, dt, run)
+            let d: f32 = c.s[q + 2]
+            if d < -240.0 || d > 300.0 {
+                if run && d < 0.0 && c.s[q + 6] <= 0.0 {
+                    c.s[SCORE] += 500.0
+                    c.ev(E_LOST)
+                }
+                c.s[q] = 0.0
+            } else if c.s[q + 6] <= 0.0 && abs(d) < 16.0 { near = true }
+        }
+    }
+    if run {
+        c.s[BUST] = clamp(c.s[BUST] + (if near && c.s[V] < 13.0 { dt / 2.2 } else { dt * -0.7 }), 0.0, 1.0)
+        if c.s[BUST] >= 1.0 { c.over(2.0) }
+    }
+}
+
+/// One patrol car: chase, dodge, ram, wreck.
+fn Core.patrol(mut c: Core, q: u64, side: f32, dt: f32, run: bool) {
+    let x: f32 = c.s[q + 1]
+    let d: f32 = c.s[q + 2]
+    let v: f32 = c.s[q + 3]
+    if c.s[q + 6] > 0.0 {
+        c.s[q + 6] -= dt
+        v = hi(v - 14.0 * dt, 0.0)
+        c.s[q + 4] += c.s[q + 5] * dt
+        c.s[q + 5] *= 1.0 - lo(dt, 1.0)
+    } else {
+        let tx: f32 = clamp(if d < -9.0 { c.s[PX] } else { c.s[PX] + (if d < 1.5 { side } else { 0.0 }) }, -8.4, 8.4)
+        let brake_for: f32 = 99.0
+        for k in 0..NT {
+            let o: u64 = TO + k * TSZ
+            let gd: f32 = c.s[o + 1] - d
+            if gd > 0.0 && gd < 14.0 + (v - c.s[o + 2]) * 1.7 && abs(c.s[o] - x) < 2.4 && gd < brake_for {
+                brake_for = gd
+                tx = clamp(c.s[o] + (if c.s[o] > x || c.s[o] > 5.0 { -3.4 } else { 3.4 }), -8.4, 8.4)
+            }
+        }
+        let chase: f32 = if d < -10.0 { c.s[V] + clamp(d * -0.35, 3.0, 20.0) } else { c.s[V] - d * 0.8 }
+        v += clamp(lo(chase, 97.0) - v, -20.0, 13.0) * lo(dt * 1.6, 1.0)
+        if brake_for < 6.0 + (v - c.s[V]) * 0.6 { v -= 26.0 * dt }
+        let mv: f32 = clamp((tx - x) * 3.0, -9.0, 9.0) * lo(v / 20.0, 1.0)
+        x += mv * dt
+        c.s[q + 4] += (mv / hi(v, 12.0) - c.s[q + 4]) * lo(dt * 7.0, 1.0)
+        for k in 0..NT {
+            let o: u64 = TO + k * TSZ
+            let kind: u64 = c.s[o + 6].to_u64()
+            let h: i32 = touch(c.s[o] - x, c.s[o + 1] - d, 0.9 + HALFW[kind], 2.1 + HALFL[kind])
+            if h == 1 && v - c.s[o + 2] > 17.0 {
+                c.s[q + 6] = 6.0
+                c.s[q + 5] = (c.rnd() - 0.5) * 7.0
+                v *= 0.35
+                c.s[o + 10] = 4.0
+                c.s[o + 9] = (c.rnd() - 0.5) * 4.0
+                c.s[o + 2] += 6.0
+                c.spark(x, 0.6, d + 2.0, 50, 0.0, 1.3)
+                if run {
+                    c.s[SCORE] += 1000.0
+                    c.ev(E_COPOUT)
+                }
+            } else if h == 1 {
+                if c.s[o + 1] > d { v = lo(v, c.s[o + 2]) }
+            } else if h == 2 { x -= (if c.s[o] > x { 1.0 } else { -1.0 }) * 2.5 * dt }
+        }
+    }
+    d += (v - c.s[V]) * dt
+    c.s[q + 1] = x
+    c.s[q + 2] = d
+    c.s[q + 3] = v
+    if abs(d) < 5.0 && c.s[ST] != 0.0 {
+        // Same box test as traffic, on a scratch view of the patrol car.
+        c.s[q + 7] = x
+        c.s[q + 8] = d
+        c.s[q + 9] = v
+        c.hit_player(q + 7, 1, true)
+        c.s[q + 1] = c.s[q + 7]
+        c.s[q + 2] = c.s[q + 8]
+        c.s[q + 3] = c.s[q + 9]
+    }
+}
+
+fn Core.rules(mut c: Core, dt: f32) {
+    let move_: f32 = c.s[V] * dt
+    c.s[DIST] += move_
+    c.s[SCORE] += move_ * 0.5
+    c.s[TOP] = hi(c.s[TOP], c.s[V])
+    c.s[DUSK] = lo(c.s[DUSK] + dt / 110.0, 1.0)
+    c.s[NIT] = lo(c.s[NIT] + dt * 0.012, 1.0)
+    if c.s[COMBOT] > 0.0 {
+        c.s[COMBOT] -= dt
+        if c.s[COMBOT] <= 0.0 { c.s[COMBO] = 0.0 }
+    }
+    c.s[TIME] -= dt
+    c.s[CPD] -= move_
+    if c.s[CPD] <= 0.0 {
+        c.s[CPD] += 1800.0
+        c.s[CPS] += 1.0
+        c.s[TIME] = lo(c.s[TIME] + hi(33.0 - c.s[CPS] * 0.8, 22.0), 99.0)
+        c.s[SCORE] += 500.0
+        c.ev(E_CP)
+    }
+    if c.s[TIME] <= 0.0 {
+        c.s[TIME] = 0.0
+        c.over(1.0)
+    }
+}
+
+/// Traffic only: `n` cars on a closed four-lane ring. Returns their mean speed as a checksum.
+pub fn bench(n: u64, steps: u32) -> f32 {
+    let a: Vec<f32> = Vec.filled<f32>(n * TSZ, 0.0)
+    let ord: Vec<i32> = Vec.filled<i32>(n, 0)
+    let gap: Vec<f32> = Vec.filled<f32>(n * 6, 0.0)
+    let ring: f32 = n.to_f32() * 11.0
+    for i in 0..n {
+        let q: u64 = i * TSZ
+        let k: i32 = i.to_i32()
+        ord[i] = k
+        a[q] = LANES[i % 4]
+        a[q + 1] = i.to_f32() * 11.0
+        a[q + 2] = 25.0
+        a[q + 3] = 24.0 + hash(k, 1) * 14.0
+        a[q + 4] = (i % 4).to_f32()
+        a[q + 6] = 1.0 + std.f32.floor(hash(k, 2) * 4.0)
+        a[q + 7] = hash(k, 3)
+        a[q + 11] = hash(k, 4) * 4.0
+    }
+    for _k in 0..steps {
+        traffic(mut a, 0, n, mut ord, mut gap, 1.0 / 60.0, 0.0, 28.0, false)
+        for i in 0..n {
+            let q: u64 = i * TSZ + 1
+            if a[q] < 0.0 { a[q] += ring } else if a[q] >= ring { a[q] -= ring }
+        }
+    }
+    let sum: f32 = 0.0
+    for i in 0..n { sum += a[i * TSZ + 2] }
+    sum / n.to_f32()
+}

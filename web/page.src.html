@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>A fondo</title>
+<meta name="claude:search" content="A fondo is a motorway racing game in the browser, in the spirit of cinematic night street racers. You pick one of four sports cars and weave it through traffic on wet, neon-lit tarmac at dusk, chain near misses for nitro and outrun patrol cars. The same game runs on two engines, one in JavaScript and one in the Blood language, which you can swap while driving and benchmark side by side.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,500;0,700;1,800;1,900&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff;--soft:#d3cdd6;--red:#ff2438;--js:#f7df1e;--ice:#58d6ff;--dark:#0d0a10}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#000;color:var(--ink);font:500 17px/1.35 "Saira Condensed","Arial Narrow",Arial,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button,a.b{font-family:inherit;font-size:18px;font-weight:700;line-height:1;color:var(--ink);background:#0d0a10b8;border:0;min-height:44px;padding:0 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+button:hover,a.b:hover{background:#2a2230}
+:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
+[hidden]{display:none!important}
+.hud{position:fixed;text-shadow:0 1px 10px #000a,0 0 2px #0008;pointer-events:none;font-variant-numeric:tabular-nums}
+#tl{left:max(20px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top))}
+#tl b{font:italic 800 34px/1 "Saira Condensed","Arial Narrow",sans-serif;display:block}
+#time{left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
+#time b{font:italic 900 64px/.95 "Saira Condensed","Arial Narrow",sans-serif;display:block}
+#time.low b{color:var(--red)}
+#gauge{right:max(22px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));text-align:right;width:260px}
+#gauge b{font:italic 900 104px/.8 "Saira Condensed","Arial Narrow",sans-serif}
+#gauge span{font-size:20px;margin-left:6px}
+.bar{height:9px;background:#0008;margin-top:8px;transform:skewX(-18deg);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;transform-origin:0 0;background:#fff}
+#nit i{background:var(--ice)}
+#cop{left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);text-align:center;font:italic 800 26px/1.1 "Saira Condensed","Arial Narrow",sans-serif}
+#cop .bar{width:220px;margin-inline:auto}#cop .bar i{background:var(--red)}
+#pop{left:50%;top:27%;transform:translateX(-50%);font:italic 900 clamp(30px,6vw,58px)/1 "Saira Condensed","Arial Narrow",sans-serif;text-align:center;white-space:nowrap;transition:opacity .25s;opacity:0}
+#brain{position:fixed;right:max(16px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:grid;justify-items:end;gap:6px;text-shadow:0 1px 8px #000}
+#sw{padding:4px;gap:0;font-size:20px}
+#sw span{padding:10px 16px;opacity:.5}
+#sw[data-b=js] span:first-child{background:var(--js);color:#111;opacity:1}
+#sw[data-b=blood] span:last-child{background:#a30f24;opacity:1}
+#us{font-variant-numeric:tabular-nums;color:var(--soft);pointer-events:none}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:24px max(6vw,20px) max(6vh,24px);background:linear-gradient(to top,#07050af0,#07050aa6 48%,#0000 82%);gap:14px}
+@media(min-width:900px) and (min-aspect-ratio:13/10){#menu{background:linear-gradient(to right,#07050ae6,#07050a99 42%,#0000 72%),linear-gradient(to top,#07050a99,#0000 34%)}}
+#menu h1{font:italic 900 clamp(76px,17vw,210px)/.74 "Saira Condensed","Arial Narrow",sans-serif;margin:0;letter-spacing:-.03em}
+#menu p{text-shadow:0 1px 8px #000;margin:0;max-width:54ch;font-size:19px;color:#f1ecf2}
+#cars{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#cars button{gap:9px;min-height:46px;padding:0 14px}#cars button i{width:15px;height:15px;border-radius:50%;box-shadow:0 0 0 1px #fff8}#cars [aria-pressed=true]{background:#fff;color:#111}#cars [aria-pressed=true] i{box-shadow:0 0 0 1px #0008}#cars span{color:#f1ecf2;font-size:17px;text-shadow:0 1px 8px #000}
+#menu .row{display:flex;flex-wrap:wrap;gap:10px}
+.go{background:var(--red);font-size:24px;padding:0 28px;min-height:56px}.go:hover{background:#ff4a5a}
+#stats{display:flex;flex-wrap:wrap;gap:6px 34px;font-variant-numeric:tabular-nums}
+#stats b{font:italic 800 40px/1 "Saira Condensed","Arial Narrow",sans-serif;display:block}
+#keys{color:var(--soft);font-size:16px}#cred{color:#a79fae;font-size:14px}#cred a{color:inherit}
+dialog{border:0;padding:0;background:var(--dark);color:var(--ink);width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+dialog:focus{outline:0}
+dialog::backdrop{background:#000a}
+#cmp{padding:22px 24px 24px}
+#cmp h2{font:italic 800 38px/1 "Saira Condensed","Arial Narrow",sans-serif;margin:0 0 14px}
+.t{margin:0 0 14px}.t h3{font-size:18px;font-weight:700;margin:0 0 5px}
+.m{display:grid;grid-template-columns:62px minmax(0,1fr) 92px;gap:10px;align-items:center;margin:4px 0;font-variant-numeric:tabular-nums}
+.m i{display:block;height:20px;background:var(--js)}.m.bl i{background:#c0142c}.m span:last-child{text-align:right}
+#cmp p{margin:0 0 12px;color:var(--soft)}
+#pad{display:none}
+@media(pointer:coarse){#pad{display:block}#pad button{position:fixed;bottom:max(96px,calc(env(safe-area-inset-bottom) + 90px));width:86px;height:86px;border-radius:50%;justify-content:center;padding:0;touch-action:none}#bn{right:calc(20px + env(safe-area-inset-right));background:#1383ad}#bb{right:calc(118px + env(safe-area-inset-right));background:#5c1420}#gauge{width:170px;bottom:max(8px,env(safe-area-inset-bottom))}#gauge b{font-size:58px}#keys .k{display:none}#cop{bottom:max(196px,30vh)}}
+@media(max-width:700px){#time b{font-size:46px}#tl b{font-size:25px}#sw{font-size:17px}#sw span{padding:9px 11px}#time{top:max(70px,calc(env(safe-area-inset-top) + 60px))}}
+@media(max-height:460px){#menu{gap:8px;padding-block:10px}#menu h1{font-size:76px}#menu p{font-size:16px}#pad button{bottom:max(24px,env(safe-area-inset-bottom))}#gauge{right:auto;left:50%;transform:translateX(-50%);text-align:center}#cop{bottom:auto;top:92px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="tl" hidden><b id="km"></b><span id="pts"></span></div>
+<div class="hud" id="time" hidden><b id="sec"></b><span id="next"></span></div>
+<div class="hud" id="gauge" hidden><b id="kmh"></b><span>km/h</span><div class="bar" id="rpm"><i></i></div><div class="bar" id="nit"><i></i></div></div>
+<div class="hud" id="cop" hidden><span id="copt"></span><div class="bar"><i></i></div></div>
+<div class="hud" id="pop"></div>
+<div id="menu" hidden><h1>A fondo</h1><div id="stats" hidden></div><p id="lead"></p><div id="cars" role="group"></div><div class="row"><button class="go" id="go"></button><button id="bc"></button><a class="b" id="share" target="_blank" rel="noopener" hidden></a><button id="qual"></button><button id="lang"></button><button id="mute"></button></div><div id="keys"></div><div id="cred"></div></div>
+<div id="brain"><button id="sw" data-b="blood"><span>JS</span><span>BLOOD</span></button><div id="us"></div></div>
+<div id="pad" hidden><button id="bb"></button><button id="bn"></button></div>
+<dialog id="dlg"><div id="cmp"></div></dialog>
+<script>
+__CORE__
+</script>
+<script>
+__MESH__
+</script>
+<script>
+__GFX__
+</script>
+<script>
+__SIGNS__
+</script>
+<script>
+'use strict';
+{
+const WASM='__WASM__',ART='__ART__',FACT=__FACT__,SITE='';
+const unzip=async(b)=>new Response(new Blob([Uint8Array.from(atob(b),(c)=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+const $=(i)=>document.getElementById(i),store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('afondo-'+k);localStorage.setItem('afondo-'+k,v)}catch{return null}};
+const coarse=matchMedia('(pointer:coarse)').matches;
+let lang=store('lang')||(/^(es|gl|ca|pt)/i.test(navigator.language)?'es':'en'),mute=store('mute')==='1',best=+(store('best')||0);
+const TX={es:{lead:'Autopista, hora pico y nadie te espera. Pasá finito a los autos para cargar nitro y que no te agarre la policía. El mismo juego corre en dos lenguajes: cambialos mientras manejás.',go:'Arrancar',again:'Otra vuelta',cmp:'Comparar JS y Blood',keys:'<span class="k"><b>1</b> a <b>4</b> elegir auto · <b>Flechas</b> o <b>WASD</b> manejar · <b>Shift</b> nitro · <b>Frenar y doblar</b> derrapa · <b>B</b> cambiar de lenguaje · <b>C</b> comparar · <b>P</b> pausa</span>',touch:'Arrastrá del lado izquierdo para doblar. Acelera solo.',on:'Sonido',off:'Sin sonido',near:'Finito',cp:'Punto de control',cop:'¡Policía!',out:'Patrullero afuera',lost:'Los perdiste',crash:'¡Palo!',pts:'puntos',next:'próximo control',us:'µs por cuadro',cops:'Policía a',time:'Se terminó el tiempo',bust:'Te agarraron',pause:'Pausa',resume:'Seguir',km:'recorridos',top:'máxima',passed:'autos pasados',best:'mejor puntaje',share:'Compartir en X',nitro:'Nitro',brake:'Freno',qual:{auto:'Gráficos: auto',high:'Gráficos: alto',mid:'Gráficos: medio',low:'Gráficos: bajo'},cred:'Auto deportivo: Car Concept, de Eric Chadwick y Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificado.',bad:'Tu navegador no tiene WebGL 2, que hace falta para dibujar la ruta.'},
+en:{lead:'A motorway at rush hour and nobody waits for you. Shave past traffic to charge your nitro and stay ahead of the police. The same game runs on two languages: swap them while you drive.',go:'Drive',again:'Go again',cmp:'Compare JS and Blood',keys:'<span class="k"><b>1</b> to <b>4</b> pick a car · <b>Arrows</b> or <b>WASD</b> to drive · <b>Shift</b> nitro · <b>Brake and turn</b> to slide · <b>B</b> swap language · <b>C</b> compare · <b>P</b> pause</span>',touch:'Drag on the left side to steer. The car accelerates by itself.',on:'Sound',off:'Muted',near:'Close one',cp:'Checkpoint',cop:'Police!',out:'Patrol car out',lost:'You lost them',crash:'Crash!',pts:'points',next:'next checkpoint',us:'µs per frame',cops:'Police at',time:'Time is up',bust:'Busted',pause:'Paused',resume:'Resume',km:'driven',top:'top speed',passed:'cars passed',best:'best score',share:'Share on X',nitro:'Nitro',brake:'Brake',qual:{auto:'Graphics: auto',high:'Graphics: high',mid:'Graphics: medium',low:'Graphics: low'},cred:'Sports car: Car Concept by Eric Chadwick and Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified.',bad:'Your browser has no WebGL 2, which the road needs.'}};
+const tr=(k)=>TX[lang][k],num=(x,d=0)=>x.toLocaleString(lang==='es'?'es-AR':'en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+// Two brains, one interface.
+const js={name:'js',core:new Core(1),frame(a,asp){this.core.step(a[0],a[1],a[2],a[3],a[4],a[5]);this.core.render(asp);return this.core.o},get(){return this.core.s},set(s){this.core.s.set(s);for(let i=0;i<NT;i++)this.core.ord[i]=i}};
+const blood={name:'blood',view(p,n){return new Float32Array(this.e.memory.buffer,p,n)},async load(){
+  const bytes=await unzip(WASM);
+  const e=this.e=(await WebAssembly.instantiate(bytes,{})).instance.exports;e.__wasm_call_ctors?.();this.h=e.af_open(1);this.op=e.blood_alloc(OUT*4,16)>>>0;this.sp=e.blood_alloc(SSZ*4,16)>>>0},
+ frame(a,asp){this.e.af_frame(this.h,a[0],a[1],a[2],a[3],a[4],a[5],asp,this.op,OUT);if(!this.o||this.o.buffer!==this.e.memory.buffer)this.o=this.view(this.op,OUT);return this.o},
+ get(){this.e.af_state(this.h,0,this.sp,SSZ);return this.view(this.sp,SSZ)},set(s){this.view(this.sp,SSZ).set(s);this.e.af_state(this.h,1,this.sp,SSZ)},
+ meshes(){const e=this.e,n=400000,v=e.blood_alloc(n*4,16)>>>0,i=e.blood_alloc(n*4,16)>>>0,r=[];for(let k=0;k<14;k++){const q=BigInt.asUintN(64,e.af_mesh(k,v,n,i,n));r.push({v:new Float32Array(this.view(v,Number(q>>32n))),i:new Uint32Array(new Uint32Array(e.memory.buffer,i,Number(q&0xffffffffn)))})}e.blood_free(v,n*4);e.blood_free(i,n*4);return r}};
+// Quality steps, best first: [tier, resolution]. The game walks down by itself until it runs smoothly.
+const STEP=[[2,1],[2,.85],[1,.85],[1,.7],[0,.7],[0,.56],[0,.45]];let step=0,quality=store('q')||'auto';
+function setStep(i){step=clamp(i,0,STEP.length-1);gfx.tier(STEP[step][0]);gfx.scale=STEP[step][1]}
+function pick(){setStep(quality==='high'?0:quality==='mid'?2:quality==='low'?5:coarse?4:1)}
+let brain=js,gfx,o,paused=false,last=0,keys={},touch={x:0,n:0,b:0},go=0,state=-1,sumT=0,sumN=0,slow=0,cnt=0,popT=0;
+
+// ---- Sound: an engine, the wind, a siren and a few one-shots ----
+let au=null;
+function sound(){
+ if(au){if(au.c.state==='suspended')au.c.resume().catch(()=>{});return}
+ const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A(),out=c.createGain();out.gain.value=mute?0:.55;const cp=c.createDynamicsCompressor();out.connect(cp);cp.connect(c.destination);
+ const nb=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const noise=(f,q,type)=>{const s=c.createBufferSource();s.buffer=nb;s.loop=true;const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;const g=c.createGain();g.gain.value=0;s.connect(b);b.connect(g);g.connect(out);s.start();return{b,g}};
+ const lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=2;const ws=c.createWaveShaper(),cv=new Float32Array(256);for(let i=0;i<256;i++){const x=i/128-1;cv[i]=Math.tanh(x*2.6)}ws.curve=cv;const eg=c.createGain();eg.gain.value=0;lp.connect(ws);ws.connect(eg);eg.connect(out);
+ const os=[[.5,'sawtooth',.5],[1,'sawtooth',.42],[1.503,'square',.14],[2.01,'sawtooth',.16],[.25,'sine',.5]].map(([r,t,g])=>{const s=c.createOscillator(),k=c.createGain();s.type=t;k.gain.value=g;s.connect(k);k.connect(lp);s.start();return[s,r]});
+ const si=c.createOscillator(),sg=c.createGain(),sf=c.createBiquadFilter();si.type='square';sf.type='bandpass';sf.frequency.value=1100;sf.Q.value=.8;sg.gain.value=0;si.connect(sf);sf.connect(sg);sg.connect(out);si.start();
+ au={c,out,nb,os,lp,eg,wind:noise(500,.5,'bandpass'),road:noise(160,.6,'lowpass'),jet:noise(2400,.7,'bandpass'),tyre:noise(1000,9,'bandpass'),si,sg};
+}
+function burst(f0,f1,len,g,type='bandpass',q=1){if(!au)return;const c=au.c,t=c.currentTime,s=c.createBufferSource(),b=c.createBiquadFilter(),k=c.createGain();s.buffer=au.nb;b.type=type;b.Q.value=q;b.frequency.setValueAtTime(f0,t);b.frequency.exponentialRampToValueAtTime(f1,t+len);k.gain.setValueAtTime(g,t);k.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(b);b.connect(k);k.connect(au.out);s.start(t,Math.random());s.stop(t+len)}
+function tone(f,at,len,g,type='triangle',f1=f){if(!au)return;const c=au.c,t=c.currentTime+at,s=c.createOscillator(),k=c.createGain();s.type=type;s.frequency.setValueAtTime(f,t);s.frequency.exponentialRampToValueAtTime(f1,t+len);k.gain.setValueAtTime(g,t);k.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(k);k.connect(au.out);s.start(t);s.stop(t+len)}
+function hear(){
+ if(!au)return;const t=au.c.currentTime,r=o[57],v=o[48]/300,run=o[55]===1&&!paused,f=52+r*175,set=(p,x,k=.05)=>p.setTargetAtTime(x,t,k),load=keys.gas||coarse?1:.45;
+ for(const[s,k]of au.os)set(s.frequency,f*k,.03);set(au.lp.frequency,260+r*r*3200*(.4+.6*load));set(au.eg.gain,run?.13+.13*load*r:.05);
+ set(au.wind.g.gain,run?v*v*.34:.02);set(au.wind.b.frequency,380+v*900);set(au.road.g.gain,run?Math.min(v*.7,.4):.05);set(au.jet.g.gain,o[44]*.32);{const q=run?clamp(Math.abs(o[46])*9-.4,0,1):0;set(au.tyre.g.gain,q*.22,.04);set(au.tyre.b.frequency,900+q*500)}
+ const d=o[58];set(au.sg.gain,run&&d>=0&&d<200?.09*(1-d/200):0,.1);set(au.si.frequency,820+420*Math.sin(t*3.4),.02);
+}
+// ---- Screens ----
+function pop(x,ms=900){$('pop').textContent=x;$('pop').style.opacity=1;popT=performance.now()+ms}
+function words(){
+ document.documentElement.lang=lang;$('lead').textContent=tr('lead');$('bc').textContent=tr('cmp');$('keys').innerHTML=coarse?tr('touch'):tr('keys');$('lang').textContent=lang==='es'?'English':'Español';$('mute').textContent=mute?tr('off'):tr('on');$('share').textContent=tr('share');$('qual').textContent=tr('qual')[quality];$('cred').innerHTML=tr('cred');$('bn').textContent=tr('nitro');$('bb').textContent=tr('brake');garage();$('go').textContent=state===2?tr('again'):paused?tr('resume'):tr('go');
+ if(state===2)over();
+}
+function screens(){
+ const play=state===1&&!paused;for(const i of['tl','time','gauge'])$(i).hidden=!play;$('menu').hidden=play;$('pad').hidden=!play||!coarse;if(!play)$('cop').hidden=true;$('stats').hidden=state!==2;$('share').hidden=state!==2;$('lead').hidden=state===2;$('menu').querySelector('h1').textContent=state===2?tr(o[62]===2?'bust':'time'):paused?tr('pause'):lang==='es'?'A fondo':'A fondo';words();
+}
+function over(){
+ const sc=Math.floor(o[52]);if(sc>best){best=sc;store('best',sc)}
+ $('stats').innerHTML=[[num(sc),tr('pts')],[num(o[51]/1000,1)+' km',tr('km')],[num(o[60])+' km/h',tr('top')],[num(o[61]),tr('passed')],[num(best),tr('best')]].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+ const t=lang==='es'?`Hice ${num(sc)} puntos en A FONDO, a ${num(o[60])} km/h.\n\nEl mismo juego en JS y en Blood, y cambiás de lenguaje mientras manejás.`:`I scored ${num(sc)} in A FONDO, at ${num(o[60])} km/h.\n\nThe same game in JS and in Blood, and you can swap languages while driving.`;
+ $('share').href='https://x.com/intent/post?text='+encodeURIComponent(t+(SITE?'\n'+SITE:''));
+}
+function swap(){if(!blood.e)return;const to=brain===js?blood:js;to.set(brain.get());brain=to;sumT=sumN=0;gfx.sign=gfx.signs[brain===blood?0:1];$('sw').dataset.b=brain.name;$('us').textContent='';if(state===1)pop(brain===blood?'BLOOD':'JS',700)}
+function begin(){sound();if(paused){pause(false);return}go=1}
+function pause(on){if(state!==1&&on)return;paused=on;keys={};touch={x:0,n:0,b:0};last=0;screens();if(au)hear()}
+
+function tick(now){
+ requestAnimationFrame(tick);if($('dlg').open||paused)return;
+ const dt=last?Math.min((now-last)/1000,.05):.016;
+ if(last){slow+=now-last;if(++cnt===50){const a=slow/50;if(quality==='auto'&&a>20&&step<STEP.length-1)setStep(step+(a>45?3:a>29?2:1));slow=cnt=0}}last=now;
+ const g=[...(navigator.getGamepads?.()||[])].find((p)=>p&&p.connected),ax=g?(Math.abs(g.axes[0])>.12?g.axes[0]:0):0;
+ const steer=clamp((keys.r?1:0)-(keys.l?1:0)+ax+touch.x,-1,1),gas=keys.gas||g?.buttons[7]?.value>.1||(coarse&&!touch.b)?1:0,brk=keys.brake||g?.buttons[6]?.value>.1||touch.b?1:0,nit=keys.nitro||g?.buttons[0]?.pressed||touch.n?1:0;
+ const dpr=Math.min(devicePixelRatio||1,1.5);gfx.size(innerWidth*dpr,innerHeight*dpr);
+ const a=[dt,steer,gas,brk,nit,go],t=performance.now();o=brain.frame(a,innerWidth/innerHeight);sumT+=performance.now()-t;sumN++;go=0;
+ gfx.draw(o);hear();
+ if(sumN===90){$('us').textContent=num(sumT/sumN*1000)+' '+tr('us');sumT=sumN=0}
+ if(o[55]!==state){state=o[55];screens()}
+ const ev=o[54];
+ if(ev&1){burst(900,60,.9,1.1,'lowpass');burst(3000,500,.35,.7);tone(90,0,.5,.8,'sine',30);pop(tr('crash'))}else if(ev&2){burst(700,90,.28,.7,'lowpass');tone(110,0,.2,.5,'sine',45)}
+ if(ev&256&&now%3<1)burst(2600,1500,.09,.16);if(ev&4){burst(500,1900,.32,.5,'bandpass',1.6);pop(tr('near')+(o[53]>1?' ×'+o[53]:''),700)}
+ if(ev&8){tone(660,0,.14,.3);tone(990,.12,.3,.3);pop(tr('cp'))}if(ev&16)pop(tr('cop'),1300);if(ev&32){burst(900,60,.8,.7,'lowpass');pop(tr('out')+' +1000',1300)}if(ev&512)pop(tr('lost')+' +500',1200);if(ev&64)tone(240,0,.9,.4,'sawtooth',55);
+ if(popT&&now>popT){$('pop').style.opacity=0;popT=0}
+ if(state===1){
+  $('kmh').textContent=Math.round(o[48]);$('sec').textContent=Math.ceil(o[50]);$('time').className='hud'+(o[50]<8?' low':'');$('next').textContent=num(o[80])+' m, '+tr('next');$('km').textContent=num(o[51]/1000,1)+' km';$('pts').textContent=num(Math.floor(o[52]))+' '+tr('pts');
+  $('rpm').firstChild.style.transform=`scaleX(${Math.min(o[57],1)})`;$('nit').firstChild.style.transform=`scaleX(${o[49]})`;
+  const near=o[58]>=0&&o[58]<150;$('cop').hidden=!near;if(near){$('copt').textContent=tr('cops')+' '+Math.round(o[58])+' m';$('copt').style.color=now%500<250?'#ff5468':'#7fb4ff';$('cop').querySelector('i').style.transform=`scaleX(${o[59]})`}
+ }
+}
+// ---- The comparison, measured on this very machine ----
+const CARS=[['Brasa','#d3122b','Parejo en todo.','Good at everything.'],['Azulejo','#1d5fe0','El que mejor dobla.','Turns best.'],['Limón','#f2c21a','Sale disparado y el nitro le dura más.','Launches hard, and its nitro lasts longer.'],['Humo','#33363d','El más veloz, pero dobla menos.','Fastest, but turns less.']];
+let car=clamp(+(store('car')||0)|0,0,3);
+function garage(){const b=$('cars');b.hidden=paused||state===1;b.setAttribute('aria-label',lang==='es'?'Elegí tu auto':'Pick your car');b.innerHTML=CARS.map((c,i)=>`<button data-i="${i}" aria-pressed="${i===car}"><i style="background:${c[1]}"></i>${c[0]}</button>`).join('')+`<span>${CARS[car][lang==='es'?2:3]}</span>`}
+function choose(i){if(state===1||paused||!gfx)return;car=i;store('car',i);const s=new Float32Array(brain.get());s[CAR]=i;brain.set(s);garage()}
+$('cars').onclick=(e)=>{const b=e.target.closest('button');if(!b)return;sound();choose(+b.dataset.i);$('cars').children[car].focus()};
+const mid=(a)=>a.sort((x,y)=>x-y)[a.length>>1],rest=()=>new Promise((r)=>setTimeout(r,16));
+async function compare(){
+ const es=lang==='es',box=$('cmp');box.innerHTML=`<h2>${es?'Midiendo en tu máquina…':'Measuring on your machine…'}</h2><p>${es?'Dos segundos. Los dos lenguajes hacen exactamente la misma cuenta, por turnos.':'Two seconds. Both languages do exactly the same work, taking turns.'}</p>`;$('dlg').showModal();await rest();await rest();
+ const A={jt:[],bt:[],jf:[],bf:[]},N=10000,S=60,F=500,c=new Core(5),e=blood.e,h=e.af_open(5),p=e.blood_alloc(OUT*4,16)>>>0;
+ const run={jt(){js.core.bench(N,S);return S/1000},bt(){e.af_bench(N,S);return S/1000},jf(){for(let i=0;i<F;i++){c.step(1/60,0,1,0,0,1);c.render(1.7)}return F/1000},bf(){for(let i=0;i<F;i++)e.af_frame(h,1/60,0,1,0,0,1,1.7,p,OUT);return F/1000}};
+ for(const k in run)run[k]();
+ for(let r=0;r<9;r++){for(const k of r%2?['bt','jt','bf','jf']:['jt','bt','jf','bf']){const t=performance.now(),d=run[k]();A[k].push((performance.now()-t)/d)}await rest()}
+ e.blood_free(p,OUT*4);const m={};for(const k in A)m[k]=mid(A[k]);
+ const T=[[es?'Mover 10.000 autos, un paso':'Moving 10,000 cars, one step',m.jt,m.bt,'µs'],[es?'Un cuadro completo del juego, sin la GPU':'One full game frame, without the GPU',m.jf,m.bf,'µs'],[es?'Peso del cerebro, comprimido':'Size of the brain, compressed',FACT.jk,FACT.bk,'KB'],[es?'Líneas de código':'Lines of code',FACT.jl,FACT.bl,'']];
+ const f=(x,u)=>num(x,u==='µs'&&x<100?1:u==='KB'?1:0)+(u?' '+u:''),x=(a,b)=>num(Math.max(a,b)/Math.min(a,b),1)+'×',who=(a,b)=>a<b?'JS':'Blood';
+ const w1=who(m.jt,m.bt),w2=who(m.jf,m.bf),r1=x(m.jt,m.bt),r2=x(m.jf,m.bf);
+ const tie=(a,b)=>Math.max(a,b)/Math.min(a,b)<1.15,t1=tie(m.jt,m.bt),t2=tie(m.jf,m.bf);
+ const p1=es?(t1?'Moviendo autos empatan':`${w1} es ${r1} más rápido moviendo autos`):(t1?'They tie at moving cars':`${w1} is ${r1} faster at moving cars`);
+ const p2=es?(t2?'en el cuadro completo empatan':`en el cuadro completo ${w2} es ${r2} más rápido`):(t2?'they tie on the full frame':`${w2} is ${r2} faster on the full frame`);
+ const line=`${p1}; ${p2}.`;
+ const say=(es?`El mismo juego en JS y en Blood, medido en mi máquina:\n\nMover 10.000 autos: ${f(m.jt,'µs')} contra ${f(m.bt,'µs')}\nCuadro completo: ${f(m.jf,'µs')} contra ${f(m.bf,'µs')}\nPeso: ${f(FACT.jk,'KB')} contra ${f(FACT.bk,'KB')}`:`The same game in JS and in Blood, on my machine:\n\nMoving 10,000 cars: ${f(m.jt,'µs')} vs ${f(m.bt,'µs')}\nFull frame: ${f(m.jf,'µs')} vs ${f(m.bf,'µs')}\nSize: ${f(FACT.jk,'KB')} vs ${f(FACT.bk,'KB')}`)+(SITE?'\n\n'+SITE:'');
+ box.innerHTML=`<h2>${line}</h2>`+T.map(([n,a,b,u])=>`<div class="t"><h3>${n}</h3><div class="m"><span>JS</span><i style="width:${a/Math.max(a,b)*100}%"></i><span>${f(a,u)}</span></div><div class="m bl"><span>Blood</span><i style="width:${b/Math.max(a,b)*100}%"></i><span>${f(b,u)}</span></div></div>`).join('')+`<p>${es?'En las cuatro, menos es mejor. A la vista el juego va igual con los dos: los gráficos los hace la GPU y a cada cuadro le sobran 16.000 µs.':'Lower is better in all four. To the eye the game runs the same on both: the GPU draws the picture and each frame has 16,000 µs to spare.'}</p><div class="row" style="display:flex;flex-wrap:wrap;gap:10px"><a class="b go" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(say)}">${tr('share')}</a><button id="re">${es?'Medir otra vez':'Measure again'}</button><button id="cl">${es?'Cerrar':'Close'}</button></div>`;
+ $('re').onclick=()=>{$('dlg').close();compare()};$('cl').onclick=()=>$('dlg').close();last=0;window.RESULT=m;
+}
+const KEY={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ShiftLeft:'nitro',ShiftRight:'nitro',KeyN:'nitro'};
+addEventListener('keydown',(e)=>{if($('dlg').open||e.ctrlKey||e.metaKey||e.altKey)return;const onBtn=e.target.closest?.('button,a'),k=KEY[e.code];
+ if(e.code==='Enter'&&!onBtn){begin();e.preventDefault()}else if(k&&!(e.code==='Space'&&onBtn)){if(state===0&&k==='gas')begin();else sound();keys[k]=1;e.preventDefault()}else if(e.repeat)return;else if(/^Digit[1-4]$/.test(e.code))choose(+e.code[5]-1);else if(e.code==='KeyB')swap();else if(e.code==='KeyC'){if(state===1)pause(true);compare()}else if(e.code==='KeyP'||e.code==='Escape')pause(!paused);else if(e.code==='KeyM')$('mute').click()});
+addEventListener('keyup',(e)=>{const k=KEY[e.code];if(k)keys[k]=0});
+addEventListener('blur',()=>pause(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true);if(au)document.hidden?au.c.suspend():au.c.resume()});
+$('go').onclick=(e)=>{e.currentTarget.blur();begin()};$('sw').onclick=(e)=>{e.currentTarget.blur();swap()};$('bc').onclick=compare;$('qual').onclick=()=>{const L=['auto','high','mid','low'];quality=L[(L.indexOf(quality)+1)%4];store('q',quality);pick();slow=cnt=0;words()};$('lang').onclick=()=>{lang=lang==='es'?'en':'es';store('lang',lang);screens()};$('mute').onclick=()=>{mute=!mute;store('mute',mute?'1':'0');if(au)au.out.gain.value=mute?0:.55;words()};
+let sid=null,sx=0;$('c').addEventListener('touchstart',(e)=>{e.preventDefault();for(const t of e.changedTouches)if(sid===null){sid=t.identifier;sx=t.clientX}},{passive:false});
+$('c').addEventListener('touchmove',(e)=>{e.preventDefault();for(const t of e.changedTouches)if(t.identifier===sid)touch.x=clamp((t.clientX-sx)/52,-1,1)},{passive:false});
+for(const n of['touchend','touchcancel'])$('c').addEventListener(n,(e)=>{for(const t of e.changedTouches)if(t.identifier===sid){sid=null;touch.x=0}});
+for(const[i,k]of[['bn','n'],['bb','b']]){$(i).addEventListener('touchstart',(e)=>{e.preventDefault();touch[k]=1},{passive:false});for(const n of['touchend','touchcancel'])$(i).addEventListener(n,()=>{touch[k]=0})}
+(async()=>{
+ try{await blood.load();brain=blood}catch(x){console.error(x);$('sw').hidden=$('bc').hidden=true}
+ const seed=(Math.random()*2**31)|0;js.core.reset(seed);js.core.s[BASE]=seed%97;js.core.s[CAR]=car;brain.set(js.core.s);await Promise.race([document.fonts?.ready,new Promise((r)=>setTimeout(r,900))]);
+ try{gfx=new Gfx($('c'),brain===blood?blood.meshes():Array.from({length:14},(_,i)=>{const m=buildMesh(i);return{v:new Float32Array(m.v),i:new Uint32Array(m.i)}}),[paintSigns('BLOOD'),paintSigns('JS')],unpackCar(await unzip(ART)))}catch(x){console.error(x);$('menu').hidden=false;$('lead').textContent=tr('bad');return}
+ pick();gfx.sign=gfx.signs[brain===blood?0:1];$('sw').dataset.b=brain.name;window.DEV={js,blood,gfx,get brain(){return brain},swap};requestAnimationFrame(tick);
+})();
+}
+</script>
+</body>
+</html>

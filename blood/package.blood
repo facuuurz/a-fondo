@@ -1,0 +1,9 @@
+/// A FONDO: a motorway game whose brain fits one import-free WebAssembly module.
+Package {
+    name: "afondo"
+    src: "src"
+    entry: "af.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["af_*"] }
+}

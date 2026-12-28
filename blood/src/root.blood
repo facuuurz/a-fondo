@@ -1,0 +1,46 @@
+/// The module's edge: a handful of exported functions, no imports.
+namespace af
+
+@export("af_open")
+pub fn af_open(seed: u32) -> u64 { std.hot.box_new<Core>(Core.new(seed)) }
+
+/// One frame: advance, then write camera, cars, lights and scenery into `out`.
+@export("af_frame")
+pub fn af_frame(h: u64, dt: f32, steer: f32, gas: f32, brake: f32, nitro: f32, go: u32, aspect: f32, mut out: [f32]) -> u32 {
+    let .Some(c) = std.hot.try_box_take<Core>(h) else { return 0 }
+    if out.len() < OUT { return 0 }
+    c.step(dt, steer, gas, brake, nitro, go != 0)
+    c.render(aspect, mut out)
+    let ev: u32 = c.s[EV].to_u32()
+    let _ = std.hot.try_box_put<Core>(h, move c)
+    ev
+}
+
+/// Copies the state out (`way` 0) or in (`way` 1), so the other brain can take over mid-race.
+@export("af_state")
+pub fn af_state(h: u64, way: u32, mut buf: [f32]) {
+    let .Some(c) = std.hot.try_box_take<Core>(h) else { return }
+    if buf.len() >= SSZ {
+        if way == 0 { for i in 0..SSZ { buf[i] = c.s[i] } } else {
+            for i in 0..SSZ { c.s[i] = buf[i] }
+            for i in 0..NT { c.ord[i] = i.to_i32() }
+        }
+    }
+    let _ = std.hot.try_box_put<Core>(h, move c)
+}
+
+/// Builds model `id`; returns floats in the high half and indices in the low half.
+@export("af_mesh")
+pub fn af_mesh(id: u32, mut v: [f32], mut i: [u32]) -> u64 {
+    let m: Mesh = build_mesh(id)
+    if m.v.len() > v.len() || m.i.len() > i.len() { return 0 }
+    for k in 0..m.v.len() { v[k] = m.v[k] }
+    for k in 0..m.i.len() { i[k] = m.i[k] }
+    (m.v.len() << 32) | m.i.len()
+}
+
+@export("af_bench")
+pub fn af_bench(n: u32, steps: u32) -> f32 { bench(n.to_u64(), steps) }
+
+@export("af_root")
+pub fn root(flag: u32) -> u32 { flag }
