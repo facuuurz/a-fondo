@@ -1326,7 +1326,7 @@ for(const[i,k]of[['bn','n'],['bb','b']]){$(i).addEventListener('touchstart',(e)=
 (async()=>{
  try{await blood.load();brain=blood}catch(x){console.error(x);$('sw').hidden=$('bc').hidden=true}
  const seed=(Math.random()*2**31)|0;js.core.reset(seed);js.core.s[BASE]=seed%97;js.core.s[CAR]=car;brain.set(js.core.s);await Promise.race([document.fonts?.ready,new Promise((r)=>setTimeout(r,900))]);
- try{gfx=new Gfx($('c'),brain===blood?blood.meshes():Array.from({length:14},(_,i)=>{const m=buildMesh(i);return{v:new Float32Array(m.v),i:new Uint32Array(m.i)}}),[paintSigns('BLOOD'),paintSigns('JS')],unpackCar(await unzip(ART)))}catch(x){console.error(x);$('menu').hidden=false;$('lead').textContent=tr('bad');return}
+ try{gfx=new Gfx($('c'),brain===blood?blood.meshes():Array.from({length:14},(_,i)=>{const m=buildMesh(i);return{v:new Float32Array(m.v),i:new Uint32Array(m.i)}}),[paintSigns('BLOOD'),paintSigns('JS')],unpackCar(await unzip(ART)))}catch(x){console.error(x);$('menu').hidden=false;$('menu').querySelector('.row').hidden=$('cars').hidden=$('brain').hidden=true;$('lead').textContent=tr('bad');return}
  pick();gfx.sign=gfx.signs[brain===blood?0:1];$('sw').dataset.b=brain.name;window.DEV={js,blood,gfx,get brain(){return brain},swap};requestAnimationFrame(tick);
 })();
 }
