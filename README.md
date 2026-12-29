@@ -33,6 +33,8 @@ node tools/bot.js                        # un bot maneja 12 carreras para probar
 
 ## Créditos / Credits
 
+La física del giro sigue el modelo de Marco Monster y [carphysics2d](https://github.com/spacejack/carphysics2d) (MIT), y la ayuda de dirección se inspira en [Godot Easy Vehicle Physics](https://github.com/DAShoe1/Godot-Easy-Vehicle-Physics) (MIT).
+
 El auto deportivo es una versión modificada de [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), de Eric Chadwick y Darmstadt Graphics Group GmbH, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Se simplificó la malla, se quitaron los logos y se cambiaron pintura, forma y alerones.
 
 The sports car is a modified version of Car Concept by Eric Chadwick and Darmstadt Graphics Group GmbH, licensed under CC BY 4.0: simplified mesh, logos removed, new paint, shape and aero parts.

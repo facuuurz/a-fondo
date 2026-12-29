@@ -109,7 +109,7 @@ const blood={name:'blood',view(p,n){return new Float32Array(this.e.memory.buffer
 const STEP=[[2,1],[2,.85],[1,.85],[1,.7],[0,.7],[0,.56],[0,.45]];let step=0,quality=store('q')||'auto';
 function setStep(i){step=clamp(i,0,STEP.length-1);gfx.tier(STEP[step][0]);gfx.scale=STEP[step][1]}
 function pick(){setStep(quality==='high'?0:quality==='mid'?2:quality==='low'?5:coarse?4:1)}
-let brain=js,gfx,o,paused=false,last=0,keys={},touch={x:0,n:0,b:0},go=0,state=-1,sumT=0,sumN=0,slow=0,cnt=0,popT=0;
+let even=.016,owed=0,brain=js,gfx,o,paused=false,last=0,keys={},touch={x:0,n:0,b:0},go=0,state=-1,sumT=0,sumN=0,slow=0,cnt=0,popT=0;
 
 // ---- Sound: made in web/sound.js, fed with the same numbers as the picture ----
 let au=null;
@@ -139,7 +139,8 @@ function pause(on){if(state!==1&&on)return;paused=on;keys={};touch={x:0,n:0,b:0}
 
 function tick(now){
  requestAnimationFrame(tick);if($('dlg').open||paused)return;
- const dt=last?Math.min((now-last)/1000,.05):.016;
+ // Even steps: small hiccups of the browser are spread over the next frames, so the car never twitches.
+ const raw=last?Math.min((now-last)/1000,.05):.016;even+=(raw-even)*.15;owed=clamp(owed+raw-even,-.03,.03);const pay=owed*.12;owed-=pay;const dt=clamp(even+pay,.001,.05);
  if(last){slow+=now-last;if(++cnt===24){const a=slow/24;if(quality==='auto'&&a>20&&step<STEP.length-1)setStep(step+(a>45?3:a>29?2:1));slow=cnt=0}}last=now;
  const g=[...(navigator.getGamepads?.()||[])].find((p)=>p&&p.connected),ax=g?(Math.abs(g.axes[0])>.12?g.axes[0]:0):0;
  const side=keys.l&&keys.r?keys.side:(keys.r?1:0)-(keys.l?1:0),steer=clamp(side+Math.sign(ax)*Math.abs(ax)**1.4+touch.x,-1,1),gas=keys.gas||g?.buttons[7]?.value>.1||(coarse&&!touch.b)?1:0,brk=keys.brake||g?.buttons[6]?.value>.1||touch.b?1:0,nit=keys.nitro||g?.buttons[0]?.pressed||touch.n?1:0;

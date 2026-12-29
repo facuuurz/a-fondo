@@ -145,9 +145,9 @@ pub fn Core.render(c: Core, aspect: f32, mut o: [f32]) {
         }
     }
     // Player.
-    let yaw: f32 = c.s[TH] * 1.25 + c.s[SLIP] * 1.2 + c.s[SPIN] + c.s[YAWX]
+    let yaw: f32 = c.s[TH] + c.s[SPIN] + c.s[YAWX]
     let id: u64 = c.s[CAR].to_u64()
-    car(mut o, 0, px, 0.0, yaw, 10.0 + c.s[CAR], (C_RGB[id * 3], C_RGB[id * 3 + 1], C_RGB[id * 3 + 2]), c.s[BRAKE], c.s[WHEEL], c.s[STR] * 0.35, c.s[PITCH], c.s[ROLL])
+    car(mut o, 0, px, 0.0, yaw, 10.0 + c.s[CAR], (C_RGB[id * 3], C_RGB[id * 3 + 1], C_RGB[id * 3 + 2]), c.s[BRAKE], c.s[WHEEL], c.s[WHL] * 2.5 + c.s[STR] * 0.08, c.s[PITCH], c.s[ROLL])
     let rim: u64 = IO + (5 * CAP + o[69].to_u64() - 4) * ISZ + 8
     for i: u64 in 0..4 { for k: u64 in 0..3 { o[rim + i * ISZ + k] = C_RIM[id * 3 + k] } }
     tails(mut o, 0, px, 0.0, yaw, c.s[BRAKE])
@@ -296,10 +296,11 @@ fn Core.scenery(c: Core, night: f32, mut o: [f32]) {
 fn Core.camera(c: Core, aspect: f32, mut o: [f32]) {
     let t: f32 = c.s[T]
     let sh: f32 = c.s[SHAKE] * c.s[SHAKE] * 0.22 + c.s[BOOST] * 0.012 + c.s[GUST] * 0.03 + c.s[V] * 0.00007
-    let ex: f32 = mixf(c.s[PX], c.s[CAMX], 0.8) * 0.97
+    let look: f32 = c.s[CAMA] * 0.2
+    let ex: f32 = c.s[CAMX] * 0.97 + std.f32.sin(look) * c.s[CAMD]
     let ey: f32 = 1.36
     let ez: f32 = c.s[CAMD]
-    let tx: f32 = c.s[PX] * 0.5 + c.s[CAMX] * 0.5 + (c.s[TH] * 0.6 + c.s[VX] / hi(c.s[V], 12.0) * 0.4) * 10.5 + c.s[BEND] * 260.0
+    let tx: f32 = c.s[CAMX] + std.f32.sin(look) * 12.0 + c.s[BEND] * 260.0
     let ty: f32 = 0.98
     let tz: f32 = 12.0
     let fov: f32 = 58.0 + c.s[V] * 0.17 + c.s[BOOST] * 11.0 + c.s[GUST] * c.s[GUST] * 6.0
