@@ -168,8 +168,8 @@ pub fn Core.render(c: Core, aspect: f32, mut o: [f32]) {
     }
     for j: i32 in 0..6 {
         let q: f32 = frac(t * 2.6 + j.to_f32() / 6.0)
-        let a: f32 = 0.05 * (1.0 - q) * lo(v / 50.0, 1.0)
-        glow(mut o, px + (j % 2 * 2 - 1).to_f32() * 0.8, 0.25 + q * 0.6, -2.1 - q * 7.0, 0.7 + q * 2.0, a, a, a * 1.15, 2.0)
+        let a: f32 = 0.05 * (1.0 - q) * lo(q * 5.0, 1.0) * lo(v / 50.0, 1.0)
+        glow(mut o, px + (j % 2 * 2 - 1).to_f32() * 0.8, 0.35 + q * 0.7, -2.4 - q * 7.0, 0.6 + q * 1.7, a, a, a * 1.15, 2.0)
     }
     for i in 0..NP {
         let q: u64 = PO + i * PSZ
@@ -205,7 +205,7 @@ pub fn Core.render(c: Core, aspect: f32, mut o: [f32]) {
     o[44] = c.s[BOOST]
     o[45] = c.s[SHAKE]
     o[46] = hi(abs(c.s[SLIP]), c.s[DRIFT] * 0.14)
-    o[47] = c.s[STR]
+    o[47] = c.s[GUST] * c.s[GSIDE]
     o[48] = v * 3.6
     o[49] = c.s[NIT]
     o[50] = c.s[TIME]
@@ -295,14 +295,14 @@ fn Core.scenery(c: Core, night: f32, mut o: [f32]) {
 
 fn Core.camera(c: Core, aspect: f32, mut o: [f32]) {
     let t: f32 = c.s[T]
-    let sh: f32 = c.s[SHAKE] * c.s[SHAKE] * 0.22 + c.s[BOOST] * 0.012 + c.s[V] * 0.00007
+    let sh: f32 = c.s[SHAKE] * c.s[SHAKE] * 0.22 + c.s[BOOST] * 0.012 + c.s[GUST] * 0.03 + c.s[V] * 0.00007
     let ex: f32 = mixf(c.s[PX], c.s[CAMX], 0.8) * 0.97
     let ey: f32 = 1.36
     let ez: f32 = c.s[CAMD]
     let tx: f32 = c.s[PX] * 0.5 + c.s[CAMX] * 0.5 + (c.s[TH] * 0.6 + c.s[VX] / hi(c.s[V], 12.0) * 0.4) * 10.5 + c.s[BEND] * 260.0
     let ty: f32 = 0.98
     let tz: f32 = 12.0
-    let fov: f32 = 58.0 + c.s[V] * 0.17 + c.s[BOOST] * 11.0
+    let fov: f32 = 58.0 + c.s[V] * 0.17 + c.s[BOOST] * 11.0 + c.s[GUST] * c.s[GUST] * 6.0
     if c.s[ST] == 0.0 {
         let a: f32 = 3.6 + c.s[ORBIT] * 0.16
         let r: f32 = 5.1 + std.f32.sin(c.s[ORBIT] * 0.23) * 0.7
@@ -333,7 +333,8 @@ fn Core.camera(c: Core, aspect: f32, mut o: [f32]) {
     fx /= fl
     fy /= fl
     fz /= fl
-    let roll: f32 = c.s[STR] * -0.03 * lo(c.s[V] / 50.0, 1.0)
+    let gust: f32 = std.f32.sin(c.s[GUST] * 6.2832) * c.s[GUST] * c.s[GSIDE]
+    let roll: f32 = c.s[STR] * -0.03 * lo(c.s[V] / 50.0, 1.0) + gust * 0.022
     let ux0: f32 = std.f32.sin(roll)
     let uy0: f32 = std.f32.cos(roll)
     let rx: f32 = uy0 * fz

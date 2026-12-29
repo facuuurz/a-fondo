@@ -13,7 +13,7 @@ brain = read('js/core.js') + read('js/mesh.js')
 lines = lambda t: sum(1 for l in t.splitlines() if l.strip() and not l.strip().startswith('//'))
 fact = {'jk': round(len(gzip.compress(brain.encode(), 9)) / 1000, 1), 'bk': round(len(z) / 1000, 1), 'jl': lines(brain), 'bl': lines('\n'.join(p.read_text() for p in sorted((root / 'blood/src').glob('*.blood'))))}
 page = read('web/page.src.html')
-for k, v in {'__CORE__': read('js/core.js'), '__MESH__': read('js/mesh.js'), '__GFX__': read('web/gfx.js'), '__SIGNS__': read('web/signs.js'), '__WASM__': base64.b64encode(z).decode(), '__ART__': base64.b64encode((root / 'art/car.bin.gz').read_bytes()).decode(), '__FACT__': json.dumps(fact)}.items():
+for k, v in {'__CORE__': read('js/core.js'), '__MESH__': read('js/mesh.js'), '__GFX__': read('web/gfx.js'), '__SIGNS__': read('web/signs.js'), '__SOUND__': read('web/sound.js'), '__WASM__': base64.b64encode(z).decode(), '__ART__': base64.b64encode((root / 'art/car.bin.gz').read_bytes()).decode(), '__FACT__': json.dumps(fact)}.items():
     page = page.replace(k, v.strip())
 (root / 'web/index.html').write_text(page)
 print(fact, 'page', len(page.encode()))

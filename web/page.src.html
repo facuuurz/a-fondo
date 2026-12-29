@@ -83,6 +83,7 @@ __GFX__
 </script>
 <script>
 __SIGNS__
+__SOUND__
 </script>
 <script>
 'use strict';
@@ -110,26 +111,13 @@ function setStep(i){step=clamp(i,0,STEP.length-1);gfx.tier(STEP[step][0]);gfx.sc
 function pick(){setStep(quality==='high'?0:quality==='mid'?2:quality==='low'?5:coarse?4:1)}
 let brain=js,gfx,o,paused=false,last=0,keys={},touch={x:0,n:0,b:0},go=0,state=-1,sumT=0,sumN=0,slow=0,cnt=0,popT=0;
 
-// ---- Sound: an engine, the wind, a siren and a few one-shots ----
+// ---- Sound: made in web/sound.js, fed with the same numbers as the picture ----
 let au=null;
 function sound(){
  if(au){if(au.c.state==='suspended')au.c.resume().catch(()=>{});return}
- const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A(),out=c.createGain();out.gain.value=mute?0:.55;const cp=c.createDynamicsCompressor();out.connect(cp);cp.connect(c.destination);
- const nb=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
- const noise=(f,q,type)=>{const s=c.createBufferSource();s.buffer=nb;s.loop=true;const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;const g=c.createGain();g.gain.value=0;s.connect(b);b.connect(g);g.connect(out);s.start();return{b,g}};
- const lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=2;const ws=c.createWaveShaper(),cv=new Float32Array(256);for(let i=0;i<256;i++){const x=i/128-1;cv[i]=Math.tanh(x*2.6)}ws.curve=cv;const eg=c.createGain();eg.gain.value=0;lp.connect(ws);ws.connect(eg);eg.connect(out);
- const os=[[.5,'sawtooth',.5],[1,'sawtooth',.42],[1.503,'square',.14],[2.01,'sawtooth',.16],[.25,'sine',.5]].map(([r,t,g])=>{const s=c.createOscillator(),k=c.createGain();s.type=t;k.gain.value=g;s.connect(k);k.connect(lp);s.start();return[s,r]});
- const si=c.createOscillator(),sg=c.createGain(),sf=c.createBiquadFilter();si.type='square';sf.type='bandpass';sf.frequency.value=1100;sf.Q.value=.8;sg.gain.value=0;si.connect(sf);sf.connect(sg);sg.connect(out);si.start();
- au={c,out,nb,os,lp,eg,wind:noise(500,.5,'bandpass'),road:noise(160,.6,'lowpass'),jet:noise(2400,.7,'bandpass'),tyre:noise(1000,9,'bandpass'),si,sg};
+ const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A();au=new Sound(c,c.destination);au.master.gain.value=mute?0:.9;
 }
-function burst(f0,f1,len,g,type='bandpass',q=1){if(!au)return;const c=au.c,t=c.currentTime,s=c.createBufferSource(),b=c.createBiquadFilter(),k=c.createGain();s.buffer=au.nb;b.type=type;b.Q.value=q;b.frequency.setValueAtTime(f0,t);b.frequency.exponentialRampToValueAtTime(f1,t+len);k.gain.setValueAtTime(g,t);k.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(b);b.connect(k);k.connect(au.out);s.start(t,Math.random());s.stop(t+len)}
-function tone(f,at,len,g,type='triangle',f1=f){if(!au)return;const c=au.c,t=c.currentTime+at,s=c.createOscillator(),k=c.createGain();s.type=type;s.frequency.setValueAtTime(f,t);s.frequency.exponentialRampToValueAtTime(f1,t+len);k.gain.setValueAtTime(g,t);k.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(k);k.connect(au.out);s.start(t);s.stop(t+len)}
-function hear(){
- if(!au)return;const t=au.c.currentTime,r=o[57],v=o[48]/300,run=o[55]===1&&!paused,f=52+r*175,set=(p,x,k=.05)=>p.setTargetAtTime(x,t,k),load=keys.gas||coarse?1:.45;
- for(const[s,k]of au.os)set(s.frequency,f*k,.03);set(au.lp.frequency,260+r*r*3200*(.4+.6*load));set(au.eg.gain,run?.13+.13*load*r:.05);
- set(au.wind.g.gain,run?v*v*.34:.02);set(au.wind.b.frequency,380+v*900);set(au.road.g.gain,run?Math.min(v*.7,.4):.05);set(au.jet.g.gain,o[44]*.32);{const q=run?clamp(Math.abs(o[46])*9-.4,0,1):0;set(au.tyre.g.gain,q*.22,.04);set(au.tyre.b.frequency,900+q*500)}
- const d=o[58];set(au.sg.gain,run&&d>=0&&d<200?.09*(1-d/200):0,.1);set(au.si.frequency,820+420*Math.sin(t*3.4),.02);
-}
+function hear(){if(au&&au.c.state==='running')au.update(o,au.c.currentTime,keys.gas||coarse?1:.35,o[55]===1&&!paused)}
 // ---- Screens ----
 function pop(x,ms=900){$('pop').textContent=x;$('pop').style.opacity=1;popT=performance.now()+ms}
 function words(){
@@ -161,9 +149,8 @@ function tick(now){
  if(sumN===90){$('us').textContent=num(sumT/sumN*1000)+' '+tr('us');sumT=sumN=0}
  if(o[55]!==state){state=o[55];screens()}
  const ev=o[54];
- if(ev&1){burst(900,60,.9,1.1,'lowpass');burst(3000,500,.35,.7);tone(90,0,.5,.8,'sine',30);pop(tr('crash'))}else if(ev&2){burst(700,90,.28,.7,'lowpass');tone(110,0,.2,.5,'sine',45)}
- if(ev&256&&now%3<1)burst(2600,1500,.09,.16);if(ev&4){burst(500,1900,.32,.5,'bandpass',1.6);pop(tr('near')+(o[53]>1?' ×'+o[53]:''),700)}
- if(ev&8){tone(660,0,.14,.3);tone(990,.12,.3,.3);pop(tr('cp'))}if(ev&16)pop(tr('cop'),1300);if(ev&32){burst(900,60,.8,.7,'lowpass');pop(tr('out')+' +1000',1300)}if(ev&512)pop(tr('lost')+' +500',1200);if(ev&64)tone(240,0,.9,.4,'sawtooth',55);
+ if(ev&1)pop(tr('crash'));if(ev&4)pop(tr('near')+(o[53]>1?' ×'+o[53]:''),700);
+ if(ev&8)pop(tr('cp'));if(ev&16)pop(tr('cop'),1300);if(ev&32)pop(tr('out')+' +1000',1300);if(ev&512)pop(tr('lost')+' +500',1200);
  if(popT&&now>popT){$('pop').style.opacity=0;popT=0}
  if(state===1){
   $('kmh').textContent=Math.round(o[48]);$('sec').textContent=Math.ceil(o[50]);$('time').className='hud'+(o[50]<8?' low':'');$('next').textContent=num(o[80])+' m, '+tr('next');$('km').textContent=num(o[51]/1000,1)+' km';$('pts').textContent=num(Math.floor(o[52]))+' '+tr('pts');
@@ -211,7 +198,7 @@ for(const[i,k]of[['bn','n'],['bb','b']]){$(i).addEventListener('touchstart',(e)=
  try{await blood.load();brain=blood}catch(x){console.error(x);$('sw').hidden=$('bc').hidden=true}
  const seed=(Math.random()*2**31)|0;js.core.reset(seed);js.core.s[BASE]=seed%97;js.core.s[CAR]=car;brain.set(js.core.s);await Promise.race([document.fonts?.ready,new Promise((r)=>setTimeout(r,900))]);
  try{gfx=new Gfx($('c'),brain===blood?blood.meshes():Array.from({length:14},(_,i)=>{const m=buildMesh(i);return{v:new Float32Array(m.v),i:new Uint32Array(m.i)}}),[paintSigns('BLOOD'),paintSigns('JS')],unpackCar(await unzip(ART)))}catch(x){console.error(x);$('menu').hidden=false;$('menu').querySelector('.row').hidden=$('cars').hidden=$('brain').hidden=true;$('lead').textContent=tr('bad');return}
- pick();gfx.sign=gfx.signs[brain===blood?0:1];$('sw').dataset.b=brain.name;window.DEV={js,blood,gfx,get brain(){return brain},swap};requestAnimationFrame(tick);
+ pick();gfx.sign=gfx.signs[brain===blood?0:1];$('sw').dataset.b=brain.name;window.DEV={get au(){return au},js,blood,gfx,get brain(){return brain},swap};requestAnimationFrame(tick);
 })();
 }
 </script>
