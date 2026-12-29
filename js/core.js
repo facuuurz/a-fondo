@@ -8,7 +8,7 @@ const TO = 64, OO = TO + NT * TSZ, CO = OO + NO * OSZ, PO = CO + NC * CSZ, SSZ =
 // Slots of the state array.
 const ST = 0, T = 1, PX = 2, V = 3, TH = 4, STR = 5, NIT = 6, TIME = 7, DIST = 8, SCORE = 9, COMBO = 10, COMBOT = 11, BASE = 12, P = 13, PH = 14,
   SHAKE = 19, BOOST = 20, RPM = 21, GEAR = 22, CPD = 23, CPS = 24, TOP = 25, PASSED = 26, CRASH = 27, SPIN = 28, BUST = 29, COPT = 30, RHI = 31, RLO = 32,
-  CAMX = 33, CAMD = 34, PITCH = 35, ROLL = 36, ORBIT = 37, EV = 38, WHEEL = 39, WHY = 40, NP_AT = 41, BRAKE = 42, DUSK = 43, YAWX = 44, VX = 45, YR = 46, SLIP = 47, RV = 48, PV = 49, CAR = 50;
+  CAMX = 33, CAMD = 34, PITCH = 35, ROLL = 36, ORBIT = 37, EV = 38, WHEEL = 39, WHY = 40, NP_AT = 41, BRAKE = 42, DUSK = 43, YAWX = 44, VX = 45, YR = 46, SLIP = 47, RV = 48, PV = 49, CAR = 50, HOLD = 51, DRIFT = 52, BEND = 53;
 // The four cars: top speed, pull, how far they turn, grip, how fast they burn nitro. Then their paint and rims.
 const C_MAX = [84, 79, 82, 92], C_PULL = [17, 17.5, 21, 16], C_TURN = [0.3, 0.36, 0.31, 0.26], C_GRIP = [22, 26, 22, 18], C_BURN = [0.24, 0.24, 0.17, 0.24];
 const C_RGB = [0.36, 0.004, 0.012, 0.008, 0.075, 0.4, 0.62, 0.4, 0.012, 0.022, 0.024, 0.03], C_RIM = [0, 0, 0, 0.72, 0.73, 0.75, 0.03, 0.03, 0.035, 0.42, 0.25, 0.08];
@@ -207,27 +207,35 @@ class Core {
     const vmax = C_MAX[id] + s[BOOST] * 22;
     if (gas > 0 || burn) v += (C_PULL[id] * Math.max(1 - Math.pow(v / vmax, 1.7), -0.6) + (burn ? 11 : 0)) * dt * Math.max(gas, burn ? 1 : 0);
     else if (run) v -= (1.2 + v * v * 0.0009) * dt;
-    if (brake > 0) v -= 26 * brake * dt;
+    if (brake > 0) v -= 26 * brake * dt * (1 - s[DRIFT] * 0.75);
     v = Math.max(v, 0);
     s[BRAKE] = brake > 0 ? 1 : 0;
-    // Steering: the wheel answers at once, the body swings on a stiff spring and the tyres drag the car after its nose.
-    // Braking while turning unloads the rear tyres: less grip, more angle, a slide you can hold.
-    s[STR] += (steer - s[STR]) * Math.min(dt * (Math.abs(steer) > Math.abs(s[STR]) ? 22 : 30), 1);
-    const slide = brake > 0 && v > 18 ? Math.min(Math.abs(s[STR]) * 1.2, 1) : 0;
-    const reach = (C_TURN[id] + slide * 0.12) / (1 + v * 0.0105), grip = C_GRIP[id] - slide * 16, h = dt / 4, was = s[VX];
+    // Steering in three layers. A tap moves the wheel at once, for small corrections. Holding it keeps adding angle, for real turns.
+    // Going the other way, or letting go, uses a stiffer spring and more grip, so changing direction never feels heavy.
+    s[STR] += (steer - s[STR]) * Math.min(dt * (Math.abs(steer) > 0.05 && steer * s[STR] >= 0 ? 24 : 34), 1);
+    const lean = Math.abs(steer), back = lean < 0.05 || steer * s[TH] < 0;
+    s[HOLD] = back ? Math.max(s[HOLD] - dt * 9, 0) : Math.min(s[HOLD] + dt * 2.4 * lean, 1);
+    // A touch of brake while turning starts a drift. It lives on as long as the wheel is held, with the throttle open.
+    if (brake > 0 && lean > 0.35 && v > 18 && run) s[DRIFT] = Math.min(s[DRIFT] + dt * 7, 1);
+    else s[DRIFT] = Math.max(s[DRIFT] - dt * (back || v < 16 ? 5 : brake > 0 ? 0 : 0.55), 0);
+    const drift = s[DRIFT], edge = s[PX] * steer > 0 ? clamp((9.1 - Math.abs(s[PX])) * 0.62, 0.1, 1) : 1; // The barrier is felt before it is hit.
+    const reach = C_TURN[id] * (1 + s[HOLD] * 0.55 + drift * 0.3) / (1 + v * 0.0085) * edge;
+    const grip = (C_GRIP[id] + (back ? 10 : 0)) * (1 - drift * 0.45), k0 = back ? 980 : 640, c0 = back ? 52 : 42, h = dt / 4, was = s[VX];
     for (let k = 0; k < 4; k++) {
-      s[YR] += ((s[STR] * reach - s[TH]) * 620 - s[YR] * 42) * h;
+      s[YR] += ((s[STR] * reach - s[TH]) * k0 - s[YR] * c0) * h;
       s[TH] += s[YR] * h;
       s[VX] += (v * Math.sin(s[TH]) - s[VX]) * grip * h;
     }
+    if (drift > 0.3) s[NIT] = Math.min(s[NIT] + dt * 0.07 * drift, 1);
     s[SLIP] = s[TH] - s[VX] / Math.max(v, 8);
     v *= 1 - Math.min(Math.abs(s[SLIP]) * dt * 0.8, 0.1);
     const side_g = clamp((s[VX] - was) / Math.max(dt, 0.001), -40, 40);
     let bendK = 0;
     for (let k = 0; k < 3; k++) bendK -= WX[k * 2] * WX[k * 2 + 1] * WX[k * 2 + 1] * Math.sin(s[PH + k]);
-    s[PX] += (s[VX] - bendK * v * v * 0.1) * dt;
+    s[PX] += (s[VX] - bendK * v * v * 0.07) * dt;
     s[SPIN] *= 1 - Math.min(dt * 1.8, 1);
-    s[YAWX] += (s[STR] * 0.03 * Math.min(v / 40, 1) + bendK * v * 0.25 - s[YAWX]) * Math.min(dt * 4, 1);
+    s[YAWX] += (s[STR] * (0.04 + s[DRIFT] * 0.3) * Math.min(v / 40, 1) + bendK * v * 0.25 - s[YAWX]) * Math.min(dt * 9, 1);
+    s[BEND] = bendK;
     if (Math.abs(s[PX]) > 8.75) {
       const side = s[PX] < 0 ? -1 : 1;
       s[PX] = side * 8.75;
@@ -445,7 +453,7 @@ class Core {
       o[100 + i * 4] = x; o[100 + i * 4 + 1] = d; o[100 + i * 4 + 2] = 1; o[100 + i * 4 + 3] = f;
     }
     // Player.
-    const yaw = s[TH] * 1.35 + s[SLIP] * 1.2 + s[SPIN] + s[YAWX];
+    const yaw = s[TH] * 1.25 + s[SLIP] * 1.2 + s[SPIN] + s[YAWX];
     const id = s[CAR] | 0;
     this.car(0, px, 0, yaw, 10 + id, C_RGB[id * 3], C_RGB[id * 3 + 1], C_RGB[id * 3 + 2], s[BRAKE], s[WHEEL], s[STR] * 0.35, s[PITCH], s[ROLL]);
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) o[IO + (5 * CAP + o[69] - 4 + i) * ISZ + 8 + k] = C_RIM[id * 3 + k];
@@ -454,7 +462,7 @@ class Core {
       const q = (j * 0.125 + s[T] * 6) % 1, e = s[BOOST] * (1 - q);
       this.glow(px + (j % 2 === 0 ? -0.2 : 0.2), 0.3, -2.02 - q * 1.3, 0.34 + q * 0.4, 0.5 * e, 1.3 * e, 5 * e, 0);
     }
-    const smoke = clamp(Math.abs(s[SLIP]) * 9 - 0.35, 0, 1);
+    const smoke = clamp(Math.abs(s[SLIP]) * 7 + s[DRIFT] * 1.3 - 0.4, 0, 1);
     if (smoke > 0) for (let j = 0; j < 10; j++) { const q = (s[T] * 1.9 + j * 0.1) % 1, a = 0.06 * smoke * (1 - q) * Math.min(q * 6, 1); this.glow(px + (j % 2 * 2 - 1) * 0.85, 0.35 + q * 0.9, -1.8 - q * 6, 0.5 + q * 2.4, a, a, a * 1.08, 2); }
     for (let j = 0; j < 6; j++) { const q = (s[T] * 2.6 + j / 6) % 1, a = 0.05 * (1 - q) * Math.min(v / 50, 1); this.glow(px + (j % 2 * 2 - 1) * 0.8, 0.25 + q * 0.6, -2.1 - q * 7, 0.7 + q * 2, a, a, a * 1.15, 2); }
     for (let i = 0; i < NP; i++) {
@@ -468,7 +476,7 @@ class Core {
     let slope = 0;
     for (let k = 0; k < 3; k++) slope += WX[k * 2] * WX[k * 2 + 1] * Math.cos(s[PH + k]);
     const el = mixf(0.085, -0.12, s[DUSK]), az = -0.16 - slope, ce = Math.cos(el);
-    o[36] = Math.sin(az) * ce; o[37] = Math.sin(el); o[38] = Math.cos(az) * ce; o[39] = night; o[40] = s[T]; o[41] = v; o[42] = (s[BASE] % 4) * 1000 + s[P]; o[43] = slope; o[44] = s[BOOST]; o[45] = s[SHAKE]; o[46] = s[SLIP]; o[47] = s[STR];
+    o[36] = Math.sin(az) * ce; o[37] = Math.sin(el); o[38] = Math.cos(az) * ce; o[39] = night; o[40] = s[T]; o[41] = v; o[42] = (s[BASE] % 4) * 1000 + s[P]; o[43] = slope; o[44] = s[BOOST]; o[45] = s[SHAKE]; o[46] = Math.max(Math.abs(s[SLIP]), s[DRIFT] * 0.14); o[47] = s[STR];
     o[48] = v * 3.6; o[49] = s[NIT]; o[50] = s[TIME]; o[51] = s[DIST]; o[52] = s[SCORE]; o[53] = s[COMBO]; o[54] = s[EV]; o[55] = s[ST]; o[56] = s[GEAR]; o[57] = s[RPM];
     let cop = -1;
     for (let i = 0; i < NC; i++) { const c = CO + i * CSZ; if (s[c] !== 0 && s[c + 6] <= 0) { const d = Math.abs(s[c + 2]); if (cop < 0 || d < cop) cop = d; } }
@@ -504,7 +512,7 @@ class Core {
   }
   camera(aspect) {
     const s = this.s, o = this.o, t = s[T], sh = s[SHAKE] * s[SHAKE] * 0.22 + s[BOOST] * 0.012 + s[V] * 0.00007;
-    let ex = mixf(s[PX], s[CAMX], 0.7) * 0.97, ey = 1.36, ez = s[CAMD], tx = s[PX] * 0.5 + s[CAMX] * 0.5 + s[VX] / Math.max(s[V], 12) * 8, ty = 0.98, tz = 12, fov = 58 + s[V] * 0.17 + s[BOOST] * 11;
+    let ex = mixf(s[PX], s[CAMX], 0.8) * 0.97, ey = 1.36, ez = s[CAMD], tx = s[PX] * 0.5 + s[CAMX] * 0.5 + (s[TH] * 0.6 + s[VX] / Math.max(s[V], 12) * 0.4) * 10.5 + s[BEND] * 260, ty = 0.98, tz = 12, fov = 58 + s[V] * 0.17 + s[BOOST] * 11;
     if (s[ST] === 0) {
       const a = 3.6 + s[ORBIT] * 0.16, r = 5.1 + Math.sin(s[ORBIT] * 0.23) * 0.7;
       ex = s[PX] + Math.sin(a) * r; ez = Math.cos(a) * r; ey = 0.95 + Math.sin(s[ORBIT] * 0.19) * 0.4; ty = 0.62; fov = 44;

@@ -70,6 +70,9 @@ pub const SLIP: u64 = 47
 pub const RV: u64 = 48
 pub const PV: u64 = 49
 pub const CAR: u64 = 50
+pub const HOLD: u64 = 51
+pub const DRIFT: u64 = 52
+pub const BEND: u64 = 53
 
 /// The four cars: top speed, pull, how far they turn, grip, how fast they burn nitro. Then their paint and rims.
 pub const C_MAX: [f32; 4] = [84.0, 79.0, 82.0, 92.0]
@@ -463,29 +466,44 @@ pub fn Core.step(mut c: Core, dt0: f32, steer0: f32, gas0: f32, brake0: f32, nit
     if gas > 0.0 || burn {
         v += (C_PULL[id] * hi(1.0 - std.f32.pow(v / vmax, 1.7), -0.6) + (if burn { 11.0 } else { 0.0 })) * dt * hi(gas, if burn { 1.0 } else { 0.0 })
     } else if run { v -= (1.2 + v * v * 0.0009) * dt }
-    if brake > 0.0 { v -= 26.0 * brake * dt }
+    if brake > 0.0 { v -= 26.0 * brake * dt * (1.0 - c.s[DRIFT] * 0.75) }
     v = hi(v, 0.0)
     c.s[BRAKE] = if brake > 0.0 { 1.0 } else { 0.0 }
-    // Steering: the wheel answers at once, the body swings on a stiff spring and the tyres drag the car after its nose.
-    // Braking while turning unloads the rear tyres: less grip, more angle, a slide you can hold.
-    c.s[STR] += (steer - c.s[STR]) * lo(dt * (if abs(steer) > abs(c.s[STR]) { 22.0 } else { 30.0 }), 1.0)
-    let slide: f32 = if brake > 0.0 && v > 18.0 { lo(abs(c.s[STR]) * 1.2, 1.0) } else { 0.0 }
-    let reach: f32 = (C_TURN[id] + slide * 0.12) / (1.0 + v * 0.0105)
-    let grip: f32 = C_GRIP[id] - slide * 16.0
+    // Steering in three layers. A tap moves the wheel at once, for small corrections. Holding it keeps adding angle, for real turns.
+    // Going the other way, or letting go, uses a stiffer spring and more grip, so changing direction never feels heavy.
+    c.s[STR] += (steer - c.s[STR]) * lo(dt * (if abs(steer) > 0.05 && steer * c.s[STR] >= 0.0 { 24.0 } else { 34.0 }), 1.0)
+    let lean: f32 = abs(steer)
+    let back: bool = lean < 0.05 || steer * c.s[TH] < 0.0
+    c.s[HOLD] = if back { hi(c.s[HOLD] - dt * 9.0, 0.0) } else { lo(c.s[HOLD] + dt * 2.4 * lean, 1.0) }
+    // A touch of brake while turning starts a drift. It lives on as long as the wheel is held, with the throttle open.
+    if brake > 0.0 && lean > 0.35 && v > 18.0 && run {
+        c.s[DRIFT] = lo(c.s[DRIFT] + dt * 7.0, 1.0)
+    } else {
+        c.s[DRIFT] = hi(c.s[DRIFT] - dt * (if back || v < 16.0 { 5.0 } else if brake > 0.0 { 0.0 } else { 0.55 }), 0.0)
+    }
+    let drift: f32 = c.s[DRIFT]
+    // The barrier is felt before it is hit.
+    let edge: f32 = if c.s[PX] * steer > 0.0 { clamp((9.1 - abs(c.s[PX])) * 0.62, 0.1, 1.0) } else { 1.0 }
+    let reach: f32 = C_TURN[id] * (1.0 + c.s[HOLD] * 0.55 + drift * 0.3) / (1.0 + v * 0.0085) * edge
+    let grip: f32 = (C_GRIP[id] + (if back { 10.0 } else { 0.0 })) * (1.0 - drift * 0.45)
+    let k0: f32 = if back { 980.0 } else { 640.0 }
+    let c0: f32 = if back { 52.0 } else { 42.0 }
     let h: f32 = dt / 4.0
     let was: f32 = c.s[VX]
     for _k: u64 in 0..4 {
-        c.s[YR] += ((c.s[STR] * reach - c.s[TH]) * 620.0 - c.s[YR] * 42.0) * h
+        c.s[YR] += ((c.s[STR] * reach - c.s[TH]) * k0 - c.s[YR] * c0) * h
         c.s[TH] += c.s[YR] * h
         c.s[VX] += (v * std.f32.sin(c.s[TH]) - c.s[VX]) * grip * h
     }
+    if drift > 0.3 { c.s[NIT] = lo(c.s[NIT] + dt * 0.07 * drift, 1.0) }
     c.s[SLIP] = c.s[TH] - c.s[VX] / hi(v, 8.0)
     v *= 1.0 - lo(abs(c.s[SLIP]) * dt * 0.8, 0.1)
     let side_g: f32 = clamp((c.s[VX] - was) / hi(dt, 0.001), -40.0, 40.0)
     let bend: f32 = c.curve()
-    c.s[PX] += (c.s[VX] - bend * v * v * 0.1) * dt
+    c.s[PX] += (c.s[VX] - bend * v * v * 0.07) * dt
     c.s[SPIN] *= 1.0 - lo(dt * 1.8, 1.0)
-    c.s[YAWX] += (c.s[STR] * 0.03 * lo(v / 40.0, 1.0) + bend * v * 0.25 - c.s[YAWX]) * lo(dt * 4.0, 1.0)
+    c.s[YAWX] += (c.s[STR] * (0.04 + c.s[DRIFT] * 0.3) * lo(v / 40.0, 1.0) + bend * v * 0.25 - c.s[YAWX]) * lo(dt * 9.0, 1.0)
+    c.s[BEND] = bend
     if abs(c.s[PX]) > 8.75 {
         let side: f32 = if c.s[PX] < 0.0 { -1.0 } else { 1.0 }
         c.s[PX] = side * 8.75

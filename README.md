@@ -10,7 +10,7 @@ A night motorway racer built twice: in JavaScript and in Blood, compiled to WebA
 
 **https://a-fondo-three.vercel.app** (necesita WebGL2 / needs WebGL2)
 
-`1` a `4` elegir auto, flechas o WASD, `Shift` nitro, frenar y doblar para derrapar, `P` pausa. También anda con joystick y en pantallas táctiles.
+`1` a `4` elegir auto, flechas o WASD, `Shift` nitro, un toque de `Espacio` mientras doblás para derrapar, `P` pausa. También anda con joystick y en pantallas táctiles.
 
 ## Compilar / Build
 
